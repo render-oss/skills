@@ -6,7 +6,14 @@ Use this reference for common Render Workflows setup, registration, execution, a
 
 ### `render workflows` or a subcommand is unavailable
 
-Run `render --version` and upgrade the CLI. Different workflow features arrived in different versions; this skill uses 2.16.0 or later for scaffolding, local development, and CLI deployment.
+Run `render --version` and upgrade the CLI if needed. Key workflow feature baselines:
+
+- **2.12.0+**: local task development (`render workflows dev`)
+- **2.16.0+**: scaffolding (`render workflows init`) and CLI deployment (`render workflows create`)
+- **2.29.0+**: local `ctx.metadata` run IDs in `render workflows dev`
+- **2.35.0+**: `render workflows flows` commands (`list`, `get`, `runs`, `steps`)
+- **2.37.0+**: local durable flows & crash replay in `render workflows dev` and `render workflows flows list --local`
+- **2.38.0+**: inline step attempt inspection (`render workflows flows runs steps attempts list/show`)
 
 On macOS with Homebrew:
 
@@ -93,7 +100,8 @@ When tasks work locally but not remotely, explain that `--local` queries the loc
 
 | Cause | Resolution |
 |---|---|
-| Missing `--local` | Use `render workflows tasks list --local`. |
+| Missing `--local` | Use `render workflows tasks list --local` for tasks, or `render workflows flows list --local` for flows (CLI 2.37.0+). |
+| Flow missing from `tasks list --local` | Starting in CLI 2.37.0, `render workflows tasks list --local` lists only tasks; run `render workflows flows list --local` to list local flows. |
 | Server is not running | Start `render workflows dev` in another terminal first. |
 | Python module is not incorporated | Import its `Workflows` object and combine apps with `Workflows.from_workflows(...)`. |
 | TypeScript module is not imported | Add a synchronous module import to the entrypoint. |
@@ -158,13 +166,14 @@ A replay made different `ctx` calls than the recorded history: a step was added,
 
 ### Flow fails even though it catches an error
 
-Catch only `StepError`. A determinism error, a `ctx` call from inside a step, or a canceled run stops the run even when flow code catches the error. Python SDK 1.7.0 keeps an exhausted step fatal even if caught. A catch-and-fallback pattern requires a newer SDK with verified catchable recorded step failures; check exports and behavior before suggesting it.
+Catch only `StepError`. A determinism error, a `ctx` call from inside a step, or a canceled run stops the run even when flow code catches the error. Catching `StepError` after retry exhaustion is supported in TypeScript SDK **1.7.0+** (`stepName`/`originalMessage` added in **1.10.0+**) and Python SDK **1.8.0+** (`from render.workflows import StepError`). Python SDK 1.7.0 kept an exhausted step fatal even if caught — check the installed version before using `except StepError:` for a fallback step.
 
 ### Flow rejects a call or registration
 
 - A Python flow or step function is `async`: Python flows and steps must be sync.
+- Python runtime is 3.10 with Python SDK 1.9.0+: upgrade to Python 3.11 or later.
 - A flow has a retry policy: set `retry` on its steps instead.
-- A flow calls `ctx.invoke` or `ctx.sleep` on an SDK that still rejects it: SDK 1.10.0 contains unsupported placeholders. Check implementation and backend support using [flows.md](flows.md#durable-sleep), not just method presence. A task passing a flow to `ctx.run` is a separate unsupported operation.
+- A flow calls `ctx.invoke` or `ctx.sleep` on an SDK or backend that does not support it yet: verify `FlowContext` in the installed SDK and backend rollout using [flows.md](flows.md#durable-sleep) rather than assuming from `FlowRunStatus` enum values. A task passing a flow to `ctx.run` is a separate unsupported operation.
 - A step's function makes a `ctx` call, or a TypeScript flow runs `ctx` calls concurrently: make `ctx` calls one at a time from the flow function.
 - A step has no name: pass the step name as the first argument to `ctx.step`.
 

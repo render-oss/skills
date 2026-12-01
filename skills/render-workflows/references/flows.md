@@ -4,45 +4,57 @@ Define flow orchestration with `@app.flow` in Python or `flow()` in TypeScript, 
 
 ## Availability
 
-Python and TypeScript SDK 1.7.0 expose durable flows and named inline steps. SDK 1.5.0 does not expose these entry points, and CLI 2.32.0 does not add local durability support. The examples require SDK 1.7.0 or a compatible development SDK plus a compatible backend. An SDK upgrade alone does not establish backend availability.
+Python and TypeScript SDK **1.7.0+** expose durable flows (`@app.flow` / `flow()`), named inline steps (`ctx.step`), and flow-run client APIs (`start_flow`/`run_flow`, `startFlow`/`runFlow`). Later releases extend flow behavior and CLI tooling:
 
-Check Python and TypeScript independently. SDK 1.7.0 uses Python `@app.flow` and exports TypeScript `flow` from `@renderinc/sdk/workflows`. Confirm these exports before generating code; do not infer the TypeScript import from the Python decorator or product terminology.
+- **SDK 1.8.0+ (Python)**: a flow can catch `StepError` from an exhausted step and run fallback logic; replay preserves the recorded final attempt. (In Python SDK 1.7.0, an exhausted step remained fatal even if caught.)
+- **SDK 1.9.0+**: adds `suspended` and `sleeping` status values on `FlowRunStatus`. **Breaking (Python)**: drops Python 3.10; requires **Python 3.11+**.
+- **SDK 1.10.0+**: TypeScript `StepError` includes step name and original error type in its message (`stepName` and `originalMessage` preserve structured values); Python fixes lost completion-write races and interrupted steps resuming past retries.
+- **CLI 2.35.0+**: adds `render workflows flows` commands (`list`, `get`, `runs start/list/show/cancel`, `runs steps list/show`).
+- **CLI 2.36.0+**: `render workflows list` includes flows; `render workflows flows list` defaults to each workflow's default version (`--all-versions` for every version) and opens an interactive table in a terminal.
+- **CLI 2.37.0+**: `render workflows dev` runs durable flows with inline `ctx.step` and detached tasks, logs step start/retry/complete/fail events, and replays a flow after its process crashes. Adds `render workflows flows list --local`; `render workflows tasks list --local` no longer lists flows.
+- **CLI 2.38.0+**: adds `render workflows flows runs steps attempts list` and `show` to inspect inline step attempts and derived outcomes.
+
+SDK 1.5.0 does not expose flow entry points, and CLI versions before 2.37.0 do not run durable flows locally. An SDK upgrade alone does not establish deployed backend availability.
+
+Check Python and TypeScript independently. SDK 1.7.0+ uses Python `@app.flow` and exports TypeScript `flow` from `@renderinc/sdk/workflows`. Confirm these exports before generating code; do not infer the TypeScript import from the Python decorator or product terminology.
 
 | Capability | Behavior |
 | --- | --- |
-| TypeScript `flow()` / Python `@app.flow` | Durable entry point |
-| `ctx.step` | Sequential inline execution of plain or anonymous functions, with recorded results and per-step retries |
+| TypeScript `flow()` / Python `@app.flow` | Durable entry point (SDK 1.7.0+) |
+| `ctx.step` | Sequential inline execution of plain or anonymous functions, with recorded results and per-step retries (SDK 1.7.0+) |
+| Catchable `StepError` fallback | Supported in TypeScript SDK 1.7.0+ (`stepName`/`originalMessage` in 1.10.0+) and Python SDK 1.8.0+ (`from render.workflows import StepError`) |
 | Recovery and replay | Resume after infrastructure failure using recorded history |
-| Flow → task invocation (`ctx.invoke`) | Planned handoff to a registered task on separate compute, with flow suspension while waiting; SDK 1.10.0 still rejects it. See [invocation and suspension](#flow-to-task-invocation-and-suspension). |
-| Durable sleep (`ctx.sleep`) | Planned suspend-and-resume timer; current feature implementation caps a sleep at 30 days. SDK 1.10.0 still rejects it. See [durable sleep](#durable-sleep). |
-| Full local CLI durability development | Verify support separately from task local development |
+| Local CLI durable flows & crash replay | Supported in `render workflows dev` with CLI 2.37.0+ (`render workflows flows list --local`) for inline steps; deployed recovery still requires backend verification |
+| Deployed CLI flow & step inspection | Supported in CLI 2.35.0+ (`render workflows flows ...`); inline step attempts inspection in CLI 2.38.0+ (`... steps attempts list/show`) |
+| Flow → task invocation (`ctx.invoke`) | Handoff to a registered task on separate compute with flow suspension; verify `FlowContext` implementation and backend rollout before use. See [invocation and suspension](#flow-to-task-invocation-and-suspension). |
+| Durable sleep (`ctx.sleep`) | Suspend-and-resume timer capped at 30 days per sleep; verify `FlowContext` implementation and backend rollout before use. See [durable sleep](#durable-sleep). |
 | Signal waits | Verify an explicit signal API and backend support before use |
 | Parallel durable steps | Unsupported by the sequential implementation described here; verify separately if targeting a different implementation |
 
 Verify signatures against the installed SDK and the current SDK reference before adapting these examples to an existing project. For a multi-capability design, report supported, unsupported, or unverified for each requested operation: inline steps, child-task invocation, timers, signals, and parallel durable calls. Check SDK exports and backend support independently; record the evidence or the missing check for each. A working flow entry point establishes none of the other capabilities. A request to fan out to child tasks needs two separate checks: whether the flow can invoke registered tasks at all (`ctx.invoke`), and whether it can make those calls concurrently. Ordinary-task `ctx.run` support establishes neither.
 
 ```bash
-python -c 'from render import FlowContext, Workflows; print(hasattr(Workflows, "flow"))'
-node -e 'import("@renderinc/sdk/workflows").then((m) => console.log(typeof m.flow))'
+python -c 'import render; from render import FlowContext, Workflows; print(render.__version__, hasattr(Workflows, "flow"))'
+node -e 'import("@renderinc/sdk/workflows").then((m) => console.log(typeof m.flow, typeof m.StepError))'
 ```
 
-The Python check prints `True` and the TypeScript check prints `function` when flows are supported. If the import fails, or the checks print `False` or `undefined`, the installed SDK predates flows. Do not upgrade the SDK unless the user asks. Read the SDK changelog first, and verify signatures against the installed package, because the flow API is still changing.
+The Python check prints the SDK version and `True` and the TypeScript check prints `function function` when flows are supported. If the import fails, or the checks print `False` or `undefined`, the installed SDK predates flows. Do not upgrade the SDK unless the user asks. Read the SDK changelog first, and verify signatures against the installed package, because the flow API is still evolving.
 
 ## Durable Sleep
 
 Durable sleep lets a flow pause and resume later. When suspended, the flow releases its compute; waking starts a new attempt that replays recorded history and continues after the wait. A process-local `time.sleep`, `asyncio.sleep`, or JavaScript timer is not a durable substitute, even inside an inline step. Short waits may complete in-process, so do not promise that every sleep suspends the container.
 
-The current feature implementation limits each sleep to **30 days**. Extending that limit is still under investigation; do not promise a longer wait or present chained sleeps as a verified way around run-lifetime limits. Before implementing a long wait, check the current Workflows limits and the selected SDK/backend's duration bounds. The feature implementation's cap is not proof that sleep is enabled in a user's environment.
+Each sleep is capped at **30 days**. Do not promise a longer single wait or present chained sleeps as a verified way around run-lifetime limits; check the current Workflows limits and the selected SDK/backend's duration bounds before implementing long waits.
 
-Python and TypeScript SDK **1.10.0** still reject `ctx.sleep` as unsupported. A method's presence, a `sleeping` status enum, or a merged PR into a feature branch does not establish a working API. Verify the actual implementation, supported duration types and units, and backend rollout for each language. In a compatible preview, use the verified durable context call directly in the flow, outside inline steps, and preserve its duration and position across replay. If support cannot be verified, describe the design and the missing prerequisite instead of inventing runnable sleep syntax.
+Before generating sleep code, verify the installed SDK's `FlowContext` implementation, supported duration types/units, and backend rollout for the target language — do not assume support solely from the `sleeping` value on `FlowRunStatus`. When supported, call the durable sleep method directly from the flow function (outside inline steps) and preserve its duration and position across replay. If the installed SDK or environment does not expose a working sleep implementation, describe the design and missing prerequisite instead of inventing runnable syntax.
 
 ## Flow-to-task Invocation and Suspension
 
-The planned `ctx.invoke` capability hands work to a **registered task** with its own task run, compute, and retry policy. The flow records the child invocation and can suspend while waiting for its result, then replay and continue when the wait completes. This differs from `ctx.step`, which runs a plain helper inline in the flow's process.
+`ctx.invoke` hands work to a **registered task** with its own task run, compute, and retry policy. The flow records the child invocation and can suspend while waiting for its result, then replay and continue when the wait completes. This differs from `ctx.step`, which runs a plain helper inline in the flow's process.
 
-Invocation and suspension are in the planned December release scope, but a target date is not availability. Python and TypeScript SDK **1.10.0** still reject task invocation from a flow. Verify the selected SDK implementation and backend support before generating executable invocation code. The language-specific start/wait contract is still evolving: do not assume calling `invoke` itself blocks, that Python returns the result directly, or that TypeScript and Python wait the same way. Inspect the returned handle or promise and the supported way to wait for it.
+Before generating invocation code, inspect the installed SDK's `FlowContext` implementation and verify backend support for the target language — do not assume support solely from the `suspended` value on `FlowRunStatus`. Check the language-specific start/wait contract directly (do not assume calling `invoke` blocks, that Python returns the result directly, or that TypeScript and Python wait the same way).
 
-Once supported, verify that replay reuses the recorded child run and result instead of starting a duplicate. Configure task retries on the registered task and retain idempotency for its external effects. Do not replace durable invocation with an unrecorded SDK client call or pass a registered task to `ctx.step`. Starting several children and waiting on them is a separate capability check; proposed invocation concurrency does not establish parallel inline-step support. External signals are also a separate feature, not implied by internal suspension/wake support.
+Once verified, confirm that replay reuses the recorded child run and result instead of starting a duplicate. Configure task retries on the registered task and retain idempotency for its external effects. Do not replace durable invocation with an unrecorded SDK client call or pass a registered task to `ctx.step`. Starting several children and waiting on them is a separate capability check; invocation concurrency does not establish parallel inline-step support. External signals are also a separate feature, not implied by internal suspension/wake support.
 
 For both capabilities, follow [recovery verification](durability.md#sleep-and-invocation-verification) before reporting live suspension or resumption as tested.
 
@@ -135,7 +147,7 @@ For an anonymous step, use `await ctx.step("stableName", () => value, { retry })
 | Run a step | `ctx.step(name, fn, *args, retry=None)` | `await ctx.step(name, fn, [args], { retry })` |
 | Step name | Required first argument | Required first argument |
 | Step function | Sync only | Sync or async |
-| Catch a failed step | Not supported after exhaustion in SDK 1.7.0; verify a newer SDK before using `StepError` | `catch (error)` with `error instanceof StepError` |
+| Catch a failed step | `except StepError:` (`from render.workflows import StepError`, SDK 1.8.0+; fatal in SDK 1.7.0) | `catch (error)` with `error instanceof StepError` (`stepName`/`originalMessage` in SDK 1.10.0+) |
 | Run ID | `ctx.metadata.flow_run_id` | `ctx.metadata.flowRunId` |
 | Start the server | `app.start()` | Automatic in the workflow environment |
 
@@ -165,9 +177,9 @@ Recovery and step retries are separate mechanisms: infrastructure recovery repla
 
 ### Failed Steps
 
-In TypeScript, an exhausted step throws `StepError`, which the flow can catch before running a fallback step. Import it from `@renderinc/sdk/workflows`, catch only that error, and rethrow other errors.
+In TypeScript (SDK 1.7.0+), an exhausted step throws `StepError`, which the flow can catch before running a fallback step. Import it from `@renderinc/sdk/workflows`, catch only that error, and rethrow other errors. In TypeScript SDK **1.10.0+**, `StepError.message` includes the step name and original error type, while `error.stepName` and `error.originalMessage` preserve the structured fields.
 
-Python SDK 1.7.0 differs: an exhausted step remains fatal even if caught, and the context fails at the next step or on exit. Do not generate a Python fallback step after exhaustion for that version. A newer SDK must explicitly support catchable recorded step failures before using `from render.workflows import StepError` for this pattern; verify its exports and behavior first.
+In Python SDK **1.8.0+**, an exhausted step raises `StepError` (`from render.workflows import StepError`), which the flow can catch and handle before continuing; an uncaught `StepError` fails the run with the last step error, and replay preserves the recorded attempt. Python SDK **1.7.0** kept an exhausted step fatal even if caught — check the installed version before generating a Python `except StepError:` fallback.
 
 A determinism error, a context call from inside a step, or a canceled run stops the run even when flow code catches the error.
 
@@ -183,22 +195,21 @@ A task cannot run a flow through `ctx.run`. Start flows with the SDK client, CLI
 
 Flow slugs use `{workflow-slug}/{flow-name}`. Append `:version` to run a specific version; otherwise the latest version runs.
 
-Python:
+Python (SDK 1.7.0+ includes `run_flow()`, which polls until terminal state and raises `FlowRunError` on failure/cancellation):
 
 ```python
 from render import Render
 
 render = Render()
-flow_run = render.workflows.start_flow(
+details = render.workflows.run_flow(
     "my-workflow/summarize_text",
     ["hello world"],
     idempotency_key="summarize-document-123",
 )
-details = render.workflows.get_flow_run(flow_run.id)
 print(details.status, details.results)
 ```
 
-TypeScript:
+TypeScript (SDK 1.7.0+):
 
 ```typescript
 import { Render } from "@renderinc/sdk";
@@ -214,38 +225,46 @@ console.log(details.status, details.results);
 
 | Operation | Python `Render` / `RenderAsync` | TypeScript `Render` |
 |---|---|---|
-| Start without waiting | `start_flow()` | `startFlow()` |
-| Start and wait | Poll `get_flow_run()` | `runFlow()` |
+| Start without waiting | `start_flow()` (SDK 1.6.0+) | `startFlow()` (SDK 1.7.0+) |
+| Start and wait | `run_flow()` (SDK 1.7.0+) | `runFlow()` (SDK 1.7.0+) |
 | Get details | `get_flow_run()` | `getFlowRun()` |
 | List runs | `list_flow_runs()` | `listFlowRuns()` |
 | Cancel a run | `cancel_flow_run()` | `cancelFlowRun()` |
 
-A flow run finishes as `succeeded`, `failed`, or `canceled`. Use a JSON array for positional input. Python flows also accept a JSON object for named input.
+A flow run finishes as `succeeded`, `failed`, or `canceled` (`FlowRunStatus` also accepts `suspended` and `sleeping` in SDK 1.9.0+). Use a JSON array for positional input. Python flows also accept a JSON object for named input. Note: Python `run_flow()` raises `FlowRunError` when the run fails or is canceled, whereas TypeScript `runFlow()` resolves with the terminal `FlowRunDetails` (check `details.status`).
 
 ## Inspect Deployed Flows with the CLI
 
-Recent CLI versions include flow commands, which are hidden from `render workflows --help` until flows are generally available. Run `render workflows flows --help` to confirm the installed CLI has them.
+CLI **2.35.0+** provides `render workflows flows` commands (and CLI **2.36.0+** adds flows to the interactive `render workflows list` menu and defaults `flows list` to each workflow's default version — pass `--all-versions` to include older versions). CLI **2.38.0+** adds inline step attempt inspection (`... steps attempts list` and `show`). Run `render --version` if a subcommand is missing.
 
 ```bash
 render workflows flows list
+render workflows flows list --workflow my-workflow --all-versions
+render workflows flows get <flow-id>
 render workflows flows runs start my-workflow/summarize_text --input='["hello world"]' -o json
+render workflows flows runs list --flow-slug my-workflow/summarize_text -o text
 render workflows flows runs show <flow-run-id> -o json
 render workflows flows runs steps list <flow-run-id>
 render workflows flows runs steps show <flow-run-id> <step-seq>
+render workflows flows runs steps attempts list <flow-run-id> <step-seq>
+render workflows flows runs steps attempts show <flow-run-id> <step-seq> <attempt>
 render workflows flows runs cancel <flow-run-id>
 ```
 
-`flows runs start` accepts `--idempotency-key`. Use the step commands to see each recorded step, its attempts, and its error when a run fails.
+`flows runs start` accepts `--input-file` and `--idempotency-key`. `steps attempts` numbers attempts starting from `1` and accepts `--step-key` when narrowing to a specific step key. Use the step and attempt commands to see each recorded step, its retry attempts, and its error when a run fails.
 
 ## Local Development
 
-CLI 2.32.0's local task server does not establish flow support. Check newer CLI capabilities independently; listing tasks with `--local` is not flow validation. Test plain helpers locally, then validate a deployed flow with a safe run and recorded step history. Follow [recovery verification](durability.md#recovery-verification) to distinguish a successful run from replay and infrastructure recovery tests.
+CLI **2.37.0+** runs durable flows locally in `render workflows dev` for inline `ctx.step` calls and detached tasks: it logs step starts, retries, completions, and failures, and replays a flow if its subprocess crashes.
+
+- List registered local flows with `render workflows flows list --local` (starting in CLI **2.37.0**, `render workflows tasks list --local` no longer includes flows).
+- Run a local flow interactively from `render workflows flows list --local`, or non-interactively through the local dev server's task-run route: `render workflows start <flow-name> --local --input='[...]' -o json` and `render workflows tasks runs show <run-id> --local -o json` (or `RENDER_USE_LOCAL_DEV=true` with `runTask`/`run_task`). Note that local `tasks runs show --local` reports terminal success as `"completed"`, whereas deployed `flows runs show` reports `"succeeded"`. Deployed flows use `render workflows flows runs ...` and `runFlow`/`run_flow`.
+- Older CLI versions (< 2.37.0) do not support local flow execution or replay; upgrade the CLI (`brew upgrade render`) or test plain helpers locally and validate on a deployed workflow.
+
+Local dev replay does not replace deployed backend verification. Follow [recovery verification](durability.md#recovery-verification) to distinguish local dev testing from deployed recovery and replay verification.
 
 ## API sources
 
-- [Python SDK 1.7.0 release](https://github.com/render-oss/sdk/releases/tag/python/v1.7.0)
-- [TypeScript SDK 1.7.0 release](https://github.com/render-oss/sdk/releases/tag/typescript/v1.7.0)
-- [CLI 2.32.0 release](https://github.com/render-oss/cli/releases/tag/v2.32.0)
-- Development SDK contract: [Python context](https://github.com/renderinc/sdk/blob/28f7dbaebe064c3d2bfb5443cb641b801fdbe8ac/python/render/workflows/durable_context.py) and [TypeScript exports](https://github.com/renderinc/sdk/blob/28f7dbaebe064c3d2bfb5443cb641b801fdbe8ac/typescript/src/workflows/index.ts). These sources require internal repository access.
-
-Released capability baseline: [Python context at SDK 1.10.0](https://github.com/render-oss/sdk/blob/python/v1.10.0/python/render/workflows/durable_context.py) and [TypeScript context at SDK 1.10.0](https://github.com/render-oss/sdk/blob/typescript/v1.10.0/typescript/src/workflows/durable/context.ts). Recheck later releases rather than treating these unsupported statuses as permanent.
+- [Render SDK releases](https://github.com/render-oss/sdk/releases) (flows introduced in `v1.7.0`, Python catchable `StepError` in `v1.8.0`, Python 3.11+ requirement in `v1.9.0`, TS structured `StepError` in `v1.10.0`)
+- [Render CLI releases](https://github.com/render-oss/cli/releases) (`flows` CLI in `v2.35.0`, default-version filtering & TUI in `v2.36.0`, local durable flows & `flows list --local` in `v2.37.0`, `steps attempts` in `v2.38.0`)
+- Durable context source: [Python `durable_context.py`](https://github.com/render-oss/sdk/blob/main/python/render/workflows/durable_context.py) and [TypeScript `durable/context.ts`](https://github.com/render-oss/sdk/blob/main/typescript/src/workflows/durable/context.ts)

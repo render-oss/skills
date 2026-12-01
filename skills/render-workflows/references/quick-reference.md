@@ -15,9 +15,20 @@ npm ls @renderinc/sdk
 
 Current source locations:
 
-- Python: `render/__init__.py`, `render/workflows/`, and `render/client/`
-- TypeScript: `@renderinc/sdk/workflows` for task definitions and `@renderinc/sdk` for the API client
+- Python: `render/__init__.py`, `render/workflows/`, and `render/client/` (Python SDK **1.9.0+** requires **Python 3.11+** and uses `httpx2` for REST clients)
+- TypeScript: `@renderinc/sdk/workflows` for task/flow definitions and `@renderinc/sdk` for the API client (Node.js 18+)
 - Upstream examples: [Python](https://github.com/render-oss/sdk/tree/main/python/example) and [TypeScript](https://github.com/render-oss/sdk/tree/main/typescript/examples)
+
+## SDK Version Milestones
+
+| Version | Key Workflows Changes |
+| --- | --- |
+| `1.2.0` | `ctx.metadata` run IDs (`task_run_id` / `taskRunId`, root, parent) and idempotency keys |
+| `1.6.0` (Py) | `start_flow()`, `get_flow_run()`, `cancel_flow_run()`, `list_flow_runs()` client methods |
+| `1.7.0` | Durable flows (`@app.flow` / `flow()`), inline `ctx.step`, `DeterminismError`, `run_flow()` (Py) & full flow client methods (TS) |
+| `1.8.0` (Py) | Flows can catch `StepError` after step retry exhaustion and run fallback logic; `default_version_id` on `Workflow` |
+| `1.9.0` | `FlowRunStatus` accepts `suspended` and `sleeping`; **Breaking (Py)**: Python 3.11+ required (drops 3.10) and REST clients migrate to `httpx2` |
+| `1.10.0` | TS `StepError` includes step name and error type (`stepName`, `originalMessage`); Py fixes lost completion-write races and resuming past retries |
 
 ## Upgrade Legacy Task Calls
 

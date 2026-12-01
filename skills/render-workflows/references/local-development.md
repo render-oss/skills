@@ -6,8 +6,8 @@ Use the Render CLI's local task server to register and run tasks without deployi
 
 ## Prerequisites
 
-- Render CLI 2.12.0 or later for local development; this skill recommends 2.16.0 or later for the complete scaffolding and deployment flow
-- A Python or TypeScript workflow project with its dependencies installed
+- Render CLI **2.12.0+** for local tasks; **2.16.0+** for scaffolding and CLI deployment; **2.29.0+** for local `ctx.metadata` run IDs (requires SDK 1.2.0+); **2.37.0+** for local durable flows (`ctx.step`, crash replay, and `render workflows flows list --local`)
+- A Python (3.11+ for SDK 1.9.0+) or TypeScript workflow project with its dependencies installed
 - A non-Docker workflow start command; Docker-based workflows do not currently support the local task server
 
 ## Start the Local Task Server
@@ -67,6 +67,21 @@ Inputs:
 - Use a JSON array for positional arguments: `[5]`, `["left", "right"]`, or `[]`.
 - A Python task can use a JSON object for named arguments: `{"value": 5}`.
 - Do not include the `TaskContext` parameter in either input form.
+
+## Run and Inspect Durable Flows Locally (CLI 2.37.0+)
+
+Starting in CLI **2.37.0**, `render workflows dev` runs durable flows (`@app.flow` / `flow()`) with inline `ctx.step` calls, logs step starts, retries, completions, and failures in the dev server terminal, and replays a flow if its subprocess crashes.
+
+- List registered local flows with `render workflows flows list --local` (as of CLI 2.37.0, `render workflows tasks list --local` no longer lists flows).
+- Run a local flow interactively by selecting it from `render workflows flows list --local`, or non-interactively via the local dev server's task-run route:
+
+```bash
+render workflows flows list --local -o text
+render workflows start summarizeText --local --input='["hello world"]' -o json
+render workflows tasks runs show <run-id> --local -o json
+```
+
+When calling the local dev server from an application script (`RENDER_USE_LOCAL_DEV=true`), trigger local flows with `runTask`/`run_task` against the local flow name. For deployed flows on Render, use `render workflows flows runs ...` and `runFlow`/`run_flow`. See [flows.md](flows.md#local-development).
 
 ## Trigger Local Runs from Application Code
 
