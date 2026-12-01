@@ -5,7 +5,7 @@ Use this guide when a user gives an open-ended onboarding prompt — such as `"R
 Goal: a fast, zero-key first win from local test to live Render deploy.
 
 1. Inspect the environment silently before asking questions.
-2. Scaffold a zero-key example workflow (defaulting to a Durable Flow matching the Dashboard preview when CLI >= `2.37.0`, or a parallel Task agent).
+2. Scaffold a zero-key TypeScript example workflow (defaulting to a Durable Flow that demonstrates inline steps, durable sleep, and task invocation after capability checks).
 3. Verify it end-to-end locally (CLI + SDK client).
 4. Confirm login/workspace and deploy to Render, then trigger one live run.
 5. Hand back a Dashboard link, trigger commands, and concrete next workflows.
@@ -28,7 +28,7 @@ gh auth status 2>/dev/null || true
 
 Use the results to skip redundant questions and catch version mismatches early:
 
-- **Language & runtime**: infer TypeScript (`package.json`, `tsconfig.json`; Node 18+) or Python (`pyproject.toml`, `requirements.txt`; Python 3.11+ for Python SDK `1.9.0+`). In an empty directory, default to TypeScript unless the user prefers Python.
+- **Language & runtime**: infer TypeScript (`package.json`, `tsconfig.json`; Node 18+) or Python (`pyproject.toml`, `requirements.txt`; Python 3.11+ for Python SDK `1.9.0+`). For a new standalone starter, use TypeScript without asking the user to choose a language. Use Python only when explicitly requested or when integrating into an existing Python project.
 - **Versions**: install the latest `1.x` SDK for new projects; check feature minimums in [SKILL.md](../SKILL.md) (CLI `2.16.0+` for `init`/`create`, `2.35.0+` for deployed `flows` commands, `2.37.0+` for local flows in `render workflows dev`). If `render` is missing, install it using [SKILL.md](../SKILL.md#check-current-sources) (remember `export PATH="$HOME/.local/bin:$PATH"` after `install.sh` on Linux).
 - **Project layout**:
   - **Empty directory (standalone)**: put files at the repo root (`src/main.ts`, `package.json`, `tsconfig.json`, `.gitignore` — or `main.py`, `requirements.txt`, `.gitignore`) and omit `--root-directory` when deploying.
@@ -38,7 +38,7 @@ Use the results to skip redundant questions and catch version mismatches early:
 
 Ask **at most one brief question** if the user did not specify what to build, with a clear default so they can reply `"go"`:
 
-1. **AI Research Agent — Durable Flow (recommended default on CLI `2.37.0+`)** — `@app.flow` / `flow()` with sequential `ctx.step` checkpoints (`searchDocs` -> `analyzeResults` -> `synthesize`), per-step retries, and catchable `StepError` fallback. Works with **zero API keys** and upgrades cleanly once an LLM key is added.
+1. **AI Research Agent — TypeScript Durable Flow (recommended default)** — `flow()` with a recorded search step, a bounded durable sleep, invocation of a registered analysis task, and a final synthesis step. Demonstrate step retries and catchable `StepError` fallback as well; verify each capability before choosing runnable syntax. Works with **zero API keys** and upgrades cleanly once an LLM key is added.
 2. **AI Research Agent — Parallel Tasks** — `@app.task` / `task()` with `Promise.all` / `asyncio.gather` fan-out over `ctx.run` and retries.
 3. **Background Job Chain** — `onboardUser` (`createAccount` -> `sendWelcome` -> `seedSampleData`).
 4. **Resilient ETL Pipeline** — `syncOrders` (`extractOrders` -> `transformBatch` -> `loadWarehouse`) with retry/backoff.
@@ -46,7 +46,15 @@ Ask **at most one brief question** if the user did not specify what to build, wi
 
 Never block a first run on external API keys — ship a deterministic zero-key fallback first, then explain where to add `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` after the first live deploy.
 
-### Default Starter: Durable Flow (`researchAgent`)
+### Default Starter: Durable Flow with Sleep and Invocation (`researchAgent`)
+
+Use TypeScript and a TypeScript SDK client by default; honor explicit language choices and existing projects. Use sample data without external API keys.
+
+The default sequence is a recorded search step → short durable sleep → invoke a registered analysis task and await its result → recorded synthesis step. Keep sleep and invocation in the flow body, outside inline steps, and configure retries on the step/task that does the work.
+
+Before generating runnable calls, follow [capability checks](flows.md#availability) for the selected SDK and local/backend runtime. Check the CLI upgrade path before falling back because of an old CLI. If sleep or invocation is unsupported, explain the missing prerequisite and label the inline-only example below as a reduced demo.
+
+### Reduced Starter: Inline-Only Durable Flow (`researchAgent`)
 
 Requires SDK `1.7.0+` (`1.8.0+` Python for catchable `StepError`) and CLI `2.37.0+` for local replay. Install the latest `1.x` SDK (`npm install @renderinc/sdk` or `pip install render`) and include a `.gitignore` (`node_modules/`, `dist/`, `.venv/`, `.env`) before pushing.
 
@@ -151,7 +159,9 @@ if (process.env.RENDER_USE_LOCAL_DEV === "true") {
 }
 ```
 
-#### Python (`main.py` + `client.py`, sync flow & steps)
+#### Python alternative (explicit request or existing Python project)
+
+`main.py` + `client.py`, sync flow & steps.
 
 `requirements.txt`: `render>=1.8.0` (Python 3.11+ for SDK 1.9.0+).
 
@@ -220,7 +230,7 @@ print(json.dumps(run.results, indent=2))
 
 ### Alternative Starter: Parallel Tasks (`researchAgent`)
 
-Use tasks when the user wants parallel fan-out across separate compute (`Promise.all` / `asyncio.gather` over `ctx.run`) or is on CLI `< 2.37.0`:
+Use tasks when the user wants parallel fan-out across separate compute (`Promise.all` / `asyncio.gather` over `ctx.run`) or when the full default demo cannot run after checking the CLI upgrade path and explaining the missing capabilities:
 
 ```typescript
 // src/main.ts
@@ -254,6 +264,7 @@ For task-only starters, update the deployed branch of `src/client.ts` / `client.
 
 ## Step 3: Validate Locally First
 
+For the full demo, verify both flow and task registration, then follow [sleep and invocation verification](durability.md#sleep-and-invocation-verification). Report local runtime gaps explicitly.
 1. Run `npm run typecheck && npm run build` (TypeScript) and start the local dev server:
    ```bash
    # TypeScript (dev or compiled prod entrypoint)
@@ -329,9 +340,7 @@ Poll `flows runs show` / `tasks runs show` for a bounded period and report the a
 Once the live run succeeds, return a concise handoff:
 
 1. **Dashboard link**: `https://dashboard.render.com/wf/<workflow-id>` (noting that run `<flow-run-id>` / `<task-run-id>` is already visible with its steps and logs).
-2. **How to iterate & trigger**: local dev command, remote CLI trigger, a 3-line app SDK snippet (`runFlow`/`run_flow` or `runTask`/`run_task` with `RENDER_API_KEY`), and where to set `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` to upgrade out of `zero-key-demo` mode.
-3. **Next workflows to build** (tailor to the user's repo if inside one):
-   - **AI agents & evals**: multi-step durable agents, parallel LLM eval harnesses, document ingestion/embedding pipelines.
-   - **Reliable background jobs**: onboarding sequences, webhook fan-out, payment/invoice workflows with business-level idempotency keys.
-   - **Scheduled ETL & data sync**: pair a Render Cron Job with a workflow to extract, transform, and load batches with per-task compute plans.
-4. **Close with a clear next-step offer**: *"Want me to wire in a real LLM API key, trigger this from your app, or build one of these next workflows?"*
+2. **What the demo verified**: report sleep/wake history, the child run ID/result, and any unverified capabilities. Claim suspension only when observed.
+3. **How to iterate & trigger**: local dev command, remote CLI trigger, a 3-line app SDK snippet (`runFlow`/`run_flow` or `runTask`/`run_task` with `RENDER_API_KEY`), and where to set `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` to upgrade out of `zero-key-demo` mode.
+4. **Recommend the next workflow**: use the app context and code already inspected to suggest 2–3 specific jobs worth trying as workflows (for example, a slow request handler, document processing, webhook retries, or data sync). Name the relevant handler/file when available, why it fits, and one useful test such as retrying a transient failure or resuming after a wait. Recommend the most relevant first experiment. If app context is missing, ask what the app does or offer to inspect its repo instead of inventing app-specific recommendations.
+5. **Close with a specific invitation**: for example, “Your PDF export handler looks like a good first candidate: it blocks requests and calls a flaky API. Want me to turn it into a workflow and test retries?” Recommend only; wait for the user to choose before implementing another workflow.

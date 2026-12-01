@@ -8,7 +8,8 @@ description: >-
   integrating the SDK into an existing project, running tasks with the local
   development server, optionally scaffolding a starter, authoring
   "type: workflow" in render.yaml, triggering runs from application code, and
-  releasing workflows, adopting durable steps, sleep, and recovery/replay.
+  releasing workflows, adopting durable steps, sleep, task invocation, and
+  recovery/replay.
 license: MIT
 compatibility: >-
   Requires Render SDK 1.x (Python SDK 1.9.0+ requires Python 3.11+) and Render
@@ -17,7 +18,7 @@ compatibility: >-
   "type: workflow" (no service-level plan).
 metadata:
   author: Render
-  version: "2.1.0"
+  version: "2.2.0"
   category: workflows
 ---
 
@@ -45,10 +46,10 @@ Render Workflows and its SDKs evolve quickly. Treat the installed SDK and CLI ve
 When the user gives an open-ended getting-started prompt — such as *"Read github.com/render-oss/skills/tree/main/skills/render-workflows to set up and run a workflow"*, *"Read github.com/render-oss/skills to set up and run a workflow"*, or *"build and deploy my first workflow"* — follow [references/onboarding-quickstart.md](references/onboarding-quickstart.md):
 
 1. **Preflight silently first**: inspect workspace language, Python/Node runtime versions (Python 3.11+ for SDK 1.9.0+), Git remote, existing `render.yaml`, `render --version`, `render whoami --output json`, and `render workspace current --output json` before asking questions.
-2. **Start with a zero-key example workflow (default)**: default to a **Durable Flow** (`@app.flow` / `flow()` + `ctx.step` with retries and `StepError` fallback, matching the Dashboard preview, on CLI 2.37.0+), or offer a parallel fan-out **AI Research Agent** (tasks), background job chain, ETL pipeline, or migrating an existing slow job in the user's repo.
-3. **Verify locally end-to-end**: run `render workflows dev`, confirm registration (`flows list --local` for flows on CLI 2.37.0+, `tasks list --local` for tasks), execute a real run via CLI and a companion SDK client script (`RENDER_USE_LOCAL_DEV=true`), stop the dev server, and show how to re-test locally.
+2. **Start with a zero-key TypeScript Durable Flow**: demonstrate `ctx.step` → `ctx.sleep` → `ctx.invoke` → final step, with retries and fallback. Honor explicit language choices and existing projects. Follow the onboarding guide for capability checks and reduced demos when support is missing.
+3. **Verify locally end-to-end**: run `render workflows dev`, confirm registration (`flows list --local` for flows on CLI 2.37.0+, `tasks list --local` for tasks), execute a real run via CLI and a companion SDK client script (`RENDER_USE_LOCAL_DEV=true`), verify sleep/wake and the invoked child result when supported, stop the dev server, and show how to re-test locally.
 4. **Deploy to Render and run once live**: ask one concise confirmation (workspace, name, region, Git remote), help resolve only missing CLI/login/remote prerequisites, create the workflow (Blueprint if the repo uses `render.yaml`, else `render workflows create`), wait for `ready`, verify registration, and trigger one live run to completion.
-5. **Close the loop and expand**: return the Dashboard link (`https://dashboard.render.com/wf/<workflow-id>`), local/remote run commands, SDK trigger snippet (`runFlow`/`run_flow` or `runTask`/`run_task`), and 3–4 concrete next workflow use cases with an invitation to build the next one.
+5. **Close the loop and expand**: return the Dashboard link (`https://dashboard.render.com/wf/<workflow-id>`), local/remote run commands, SDK trigger snippet (`runFlow`/`run_flow` or `runTask`/`run_task`), and 2–3 workflow candidates grounded in the user's app. Recommend the best first experiment and offer to build it; see the onboarding guide.
 
 ## Tasks and Flows
 
