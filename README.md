@@ -1,5 +1,9 @@
 # Render Skills for AI Agents
 
+<!-- yarkr:badges:start -->
+[![Indexed on Yarkr](https://api.yarkr.com/functions/v1/api/api/v1/badges/repos/render-oss/skills/version.svg)](https://yarkr.com/arks/render-oss/skills)
+<!-- yarkr:badges:end -->
+
 A catalog of 21 skills that teach AI coding tools how to deploy, operate, and debug apps on Render. Each skill is a self-contained `SKILL.md` plus references that any compatible agent can use.
 
 Use this repo to:
@@ -44,6 +48,40 @@ render skills update   # update installed skills
 - A Render account with the [Render MCP server](skills/render-mcp/SKILL.md) configured, or the [Render CLI](skills/render-cli/SKILL.md) installed
 - A `RENDER_API_KEY` environment variable
 - A Git repository on GitHub, GitLab, or Bitbucket for any deploy-related skill
+
+<!-- yarkr:install:start -->
+## Install with Yarkr
+
+This repo is indexed on [Yarkr](https://yarkr.com/arks/render-oss/skills) as the ark [render-oss/skills](https://yarkr.com/arks/render-oss/skills), so its skills install into Claude Code, Codex, Cursor and other agent harnesses with one command.
+
+### CLI
+
+Install the whole ark, which Yarkr keeps equal to this repo:
+
+```bash
+npx yarkr-cli sync render-oss/skills
+```
+
+Or add individual skills:
+
+```bash
+npx yarkr-cli add skill:render-oss/skills/render-background-workers
+npx yarkr-cli add skill:render-oss/skills/render-blueprints
+npx yarkr-cli add skill:render-oss/skills/render-cli
+```
+
+No Node.js? `curl -fsSL https://yarkr.com/install.sh | sh` (macOS, Linux) or `irm https://yarkr.com/install.ps1 | iex` (Windows PowerShell) installs `yarkr` as a standalone binary; then type `yarkr` in place of `npx yarkr-cli`.
+
+### MCP
+
+Connect your agent to the ark over MCP:
+
+```bash
+npx yarkr-cli mcp add render-oss/skills
+```
+
+Or point any MCP client at `https://api.yarkr.com/functions/v1/api/mcp/o/render-oss/skills`.
+<!-- yarkr:install:end -->
 
 ## Skills catalog
 
