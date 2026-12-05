@@ -211,4 +211,15 @@ render workflows tasks runs show <task-run-id> --local -o json
 
 For this smoke test, bound the client wait (for example, one minute), inspect errors if it does not complete, and stop the local task server after verification when an agent started it. Run creation alone is not successful validation.
 
-For deployment, use the workflow directory as the service's root directory and preserve the build/start commands validated locally. The current CLI can generate a `render workflows create` command from `workflows init`; when scaffolding manually, construct that command from the project's actual configuration.
+For deployment, use the workflow directory as the service's root directory and preserve the build/start commands validated locally.
+
+## Explicit `render workflows init` Requests
+
+Prefer [onboarding-quickstart.md](onboarding-quickstart.md) for new projects and the direct setup above for existing repositories. If the user explicitly asks to run the CLI scaffolder (`render workflows init`, CLI `2.16.0+`), run it non-interactively with `--confirm` and pass `--git=false` inside an existing Git repository to avoid creating a nested repo:
+
+```bash
+render workflows init --confirm --language node --dir workflows --git=false
+render workflows init --confirm --language python --dir workflows --git=false
+```
+
+Check the [Render CLI reference](https://render.com/docs/cli-reference#workflows) for `--template`, `--install-deps`, and other flags.

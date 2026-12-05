@@ -163,17 +163,24 @@ Put clock reads, UUID generation, randomness, external reads, model calls, and s
 
 ### Sequential calls
 
-Only one durable context call can be active at a time. Await TypeScript steps sequentially; follow the verified Python contract. `Promise.all` or `asyncio.gather` over durable steps is not supported by the sequential execution model. A step function cannot make nested durable context calls. When correcting parallel durable code, explain the alternative explicitly: tasks can fan out with concurrent `ctx.run` calls on separate compute; durable flows use sequential inline `ctx.step` calls and recorded replay. Choose based on whether the caller needs parallel independent tasks or durable orchestration.
+Only one durable context call can be active at a time. Await TypeScript steps sequentially; follow the verified Python contract. `Promise.all` or `asyncio.gather` over durable steps is not supported by the sequential execution model. When correcting parallel durable code, explain the alternative explicitly: tasks can fan out with concurrent `ctx.run` calls on separate compute; durable flows use sequential inline `ctx.step` calls and recorded replay. Choose based on whether the caller needs parallel independent tasks or durable orchestration.
+
+- **Flow + parallel fan-out pattern**: when a durable flow needs parallel fan-out across separate compute (and `ctx.invoke` is capability-verified), orchestrate in a `flow()`, call a single registered batch `task()` via `ctx.invoke`, and let that batch task fan out with `Promise.all` / `asyncio.gather` over `ctx.run` (do not run parallel `ctx.invoke`). For a few lightweight, repeatable HTTP calls, `Promise.all` inside one `ctx.step` avoids separate task overhead.
+- **Composition boundaries**: no nested flows (`flow` cannot invoke `flow`; `task` cannot run a `flow`), no `ctx.step` inside a task (`TaskContext` only has `ctx.run`), and no nested `ctx.*` calls inside a step body.
 
 Step arguments and results are recorded as JSON, and `ctx.step` returns the decoded value on the first run as well as on replays. A TypeScript `Date` comes back as a string. A step whose arguments or result cannot be encoded fails without retrying.
 
 For a divergent replay, follow [replay diagnosis](durability.md#diagnose-a-replay-mismatch).
 
+### Durable agents and large payloads
+
+For agentic or multi-turn workflows, keep the orchestration loop in `flow()` and wrap model or tool calls in `ctx.step` (or `ctx.invoke` for heavy/isolated tools once verified). Externalize large or growing payloads (such as conversation transcripts or binary blobs) to a database or object storage and pass references/IDs between steps to avoid step payload spills (>250 KB) and terminal `WorkflowLimitError` limits.
+
 ## Retries, recovery, and side effects
 
 For duplicate external effects, first reconcile step/attempt history with the provider’s transaction records. Explain the possible write-before-recording window as a hypothesis until those records establish the cause.
 
-Recovery and step retries are separate mechanisms: infrastructure recovery replays the orchestration and reuses recorded results; a step retry policy controls whether an unfinished or failed step body can execute again. Flows do not accept a retry policy, and Python's `default_retry` does not apply to them. A step without `retry` runs once. An infrastructure interruption during a step consumes that step's retry budget. Exhausted steps fail, and OOM kills are terminal, including an OOM inside an inline step.
+Recovery and step retries are separate mechanisms: infrastructure recovery replays the orchestration and reuses recorded results; a step retry policy controls whether an unfinished or failed step body can execute again. Flows do not accept a retry policy, and Python's `default_retry` does not apply to them. A step without `retry` defaults to 0 retries (runs once)—unlike `task()`, which retries up to 3 times by default. An infrastructure interruption during a step consumes that step's retry budget. Exhausted steps fail, and OOM kills are terminal, including an OOM inside an inline step (not recoverable via step retries). Once `ctx.invoke` is verified, isolating memory-heavy or unpredictable work in a registered `task()` contains child-container OOMs as a catchable `StepError` in the flow.
 
 ### Failed Steps
 
@@ -181,7 +188,7 @@ In TypeScript (SDK 1.7.0+), an exhausted step throws `StepError`, which the flow
 
 In Python SDK **1.8.0+**, an exhausted step raises `StepError` (`from render.workflows import StepError`), which the flow can catch and handle before continuing; an uncaught `StepError` fails the run with the last step error, and replay preserves the recorded attempt. Python SDK **1.7.0** kept an exhausted step fatal even if caught — check the installed version before generating a Python `except StepError:` fallback.
 
-A determinism error, a context call from inside a step, or a canceled run stops the run even when flow code catches the error.
+A determinism error, a `WorkflowLimitError`, a context call from inside a step, or a canceled run is terminal and stops the run even when flow code catches the error.
 
 ### External side effects
 
@@ -189,7 +196,7 @@ Steps have at-least-once execution semantics. An external write can succeed befo
 
 ## Current Limitations
 
-A task cannot run a flow through `ctx.run`. Start flows with the SDK client, CLI, or API. For child-task invocation, timers, signals, and parallel durable calls, use the capability checks under [Availability](#availability); do not infer support from task APIs or invent context methods.
+No nested flows (`flow` cannot invoke `flow`; `task` cannot run a `flow` through `ctx.run`—start flows with the SDK client, CLI, or API), no `ctx.step` inside a task (`TaskContext` only has `ctx.run`), and no nested `ctx.*` calls inside a step body. External signals/webhooks are not yet live. For child-task invocation, timers, signals, and parallel durable calls, use the capability checks under [Availability](#availability); do not infer support from task APIs or invent context methods.
 
 ## Start Flow Runs
 
