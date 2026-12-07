@@ -94,7 +94,13 @@ Do not restore direct calls as a workaround; direct calls would bypass distribut
 
 ## Task Registration
 
-When tasks work locally but not remotely, explain that `--local` queries the local dev server; remote listing reads a deployed workflow version. Check the released version, its registration logs, synchronous entrypoint imports, the exact `{workflow-slug}/{task-name}` identifier, and credentials on the calling service. Read the deployed task identifier from the Dashboard, CLI task list for the ready workflow version, or API response, and compare it with the caller’s string. A syntactically valid slug can still identify the wrong workflow or task.
+When tasks work locally but are missing remotely or fail with `"Task not found"`, walk through all five checks:
+
+- **Local vs. remote listing**: `--local` queries the local dev server; remote listing queries a deployed workflow version.
+- **Build, release, and registration logs**: inspect the deployed version's build, release, and registration logs via the Dashboard, CLI, or API for errors.
+- **Synchronous entrypoint imports**: ensure all TypeScript task files use synchronous top-level imports (`import './task-file'`), not dynamic imports that run after auto-start.
+- **Compare caller vs. deployed identifier**: inspect the actual deployed `{workflow-slug}/{task-name}` identifier in the Dashboard, CLI (`render workflows tasks list <ready-version-id>`), or API and compare it directly against the string used by the calling service. A syntactically valid slug can still point to the wrong workflow or task.
+- **Calling-service credentials**: confirm `RENDER_API_KEY` is set as an environment variable on the calling web service (not only locally or on the workflow service).
 
 ### Local task list is empty or missing tasks
 
@@ -173,7 +179,7 @@ Catch only `StepError`. A determinism error, a `ctx` call from inside a step, or
 - A Python flow or step function is `async`: Python flows and steps must be sync.
 - Python runtime is 3.10 with Python SDK 1.9.0+: upgrade to Python 3.11 or later.
 - A flow has a retry policy: set `retry` on its steps instead.
-- A flow calls `ctx.invoke` or `ctx.sleep` on an SDK or backend that does not support it yet: verify `FlowContext` in the installed SDK and backend rollout using [flows.md](flows.md#durable-sleep) rather than assuming from `FlowRunStatus` enum values. A task passing a flow to `ctx.run` is a separate unsupported operation.
+- A task passes a flow to `ctx.run`, or a flow attempts to invoke another flow: neither is supported—start flows with the SDK client, CLI, or API.
 - A step's function makes a `ctx` call, or a TypeScript flow runs `ctx` calls concurrently: make `ctx` calls one at a time from the flow function.
 - A step has no name: pass the step name as the first argument to `ctx.step`.
 
@@ -257,9 +263,9 @@ Read [flows.md](flows.md) for the execution contract and [durability.md](durabil
 
 | Symptom | Investigation and action |
 | --- | --- |
-| Missing `workflow` / `step`, or unsupported-method error | Check the installed SDK revision and backend feature availability; an older release or a stub cannot execute durable work |
+| Missing `flow` / `step`, or unknown-method error | Upgrade to a current 1.x SDK release and check the exact `FlowContext` method signatures for your language |
 | Async Python definition rejected | Use synchronous Python workflow definitions and step functions; verify the installed SDK signature |
-| Registered task passed to `ctx.step` | Extract a plain helper for inline work; `ctx.invoke` is a separate capability requiring availability verification |
+| Registered task passed to `ctx.step` | Extract a plain helper for inline `ctx.step` work, or call the registered task from the flow via `ctx.invoke` |
 | Parallel or nested context calls rejected | Sequence durable steps and keep context calls outside step bodies |
 | Replay mismatch | Inspect the identified step, inputs, name, and call order; move nondeterminism into steps and preserve stable input ordering |
 | External effect happened twice | Check for a crash after the effect but before the completion record; use business-level idempotency |

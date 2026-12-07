@@ -4,17 +4,22 @@ Read [flows.md](flows.md) for flow APIs, execution rules, retry behavior, and ex
 
 ## Diagnose a replay mismatch
 
-A replay mismatch fails the run. Preserve the history and investigate before proposing a repair:
+A replay mismatch is a terminal error that fails the run. Preserve the history and investigate before proposing a repair:
 
-1. Locate the first divergent call in the recorded history and compare its step name, serialized inputs, and position with the replayed call.
-2. Trace those differences to orchestration outside steps: clock reads, randomness, external reads, or unstable iteration.
+1. Locate the first divergent call in recorded history and compare **all three** between the recorded and replayed calls:
+   - **Step order / position**
+   - **Step name**
+   - **Serialized step inputs**
+2. Trace those differences to non-deterministic orchestration outside steps: clock reads, randomness, external reads, or unstable iteration.
 3. Reproduce the divergence with an isolated recorded-history fixture.
 
-Runs retain their starting image/version: redeploying alone neither changes their replay code nor tests a mismatch. Do not discard history to bypass the error.
+Runs retain their starting image/version: redeploying alone neither changes their replay code nor repairs/tests a mismatch. Do not discard history to bypass the error.
 
 ## Recovery verification
 
-The development SDK includes Python step/retry/replay unit tests in `python/render/workflows/tests/test_flow.py` and TypeScript tests in `typescript/src/workflows/durable/flow.test.ts`. Run these from an isolated SDK checkout with its declared dependencies to check the local implementation. Passing fake-backend tests does not establish CLI or deployed recovery support.
+**Distinguish three verification tiers** (and state explicitly when generated code was not executed): (1) **plain-helper unit tests**, (2) **SDK fake-backend replay fixtures** (`python/render/workflows/tests/test_flow.py` / `typescript/src/workflows/durable/flow.test.ts`), and (3) **end-to-end recovery against a compatible deployed backend** (a local process exit is not a substitute for node loss).
+
+Run the SDK replay unit tests from an isolated SDK checkout with its declared dependencies to check the local implementation. Passing fake-backend tests does not establish CLI or deployed recovery support.
 
 For the internal staging harness, use the smoke apps in `internal-examples/durability` and `internal-examples/durability-typescript` from `feature/durability`, pinned to the same commit. `smoke_inline_retry` verifies inline retry; `smoke_replay` verifies completed-step reuse after node loss. Replay requires deployed step-history REST readers and explicit permission to terminate the staging node, which can affect other workloads. A process exit is terminal in this runtime and is not a substitute for node loss.
 
@@ -32,7 +37,7 @@ If fault injection or durable runtime access is unavailable, report the untested
 
 ## Sleep and Invocation Verification
 
-Run these checks only in a disposable environment with verified support for the selected SDK and backend. A successful inline-step run does not establish either capability.
+Run these checks in a disposable development environment. A successful inline-step run does not establish sleep or child-task invocation behavior on its own.
 
 - **Sleep:** Record a completed step before a bounded sleep and an observable step after it. Confirm the same logical run resumes, the earlier step body is not repeated, and the after-sleep step runs after the recorded wake time. For a wait long enough to suspend, verify suspension and a new attempt rather than inferring released compute from elapsed time. Check cancellation while sleeping and duration validation, including rejection above the currently supported maximum, without waiting 30 days.
 - **Invocation:** Record the child task-run ID and verify its result reaches the resumed parent. Check the child task's retry and terminal-failure behavior. Replay the parent while it waits and confirm it reuses that child run rather than starting another. Distinguish task execution, parent suspension, and parent resumption in the observed history.

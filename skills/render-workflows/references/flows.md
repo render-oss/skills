@@ -26,35 +26,35 @@ Check Python and TypeScript independently. SDK 1.7.0+ uses Python `@app.flow` an
 | Recovery and replay | Resume after infrastructure failure using recorded history |
 | Local CLI durable flows & crash replay | Supported in `render workflows dev` with CLI 2.37.0+ (`render workflows flows list --local`) for inline steps; deployed recovery still requires backend verification |
 | Deployed CLI flow & step inspection | Supported in CLI 2.35.0+ (`render workflows flows ...`); inline step attempts inspection in CLI 2.38.0+ (`... steps attempts list/show`) |
-| Flow → task invocation (`ctx.invoke`) | Handoff to a registered task on separate compute with flow suspension; verify `FlowContext` implementation and backend rollout before use. See [invocation and suspension](#flow-to-task-invocation-and-suspension). |
-| Durable sleep (`ctx.sleep`) | Suspend-and-resume timer capped at 30 days per sleep; verify `FlowContext` implementation and backend rollout before use. See [durable sleep](#durable-sleep). |
+| Flow → task invocation (`ctx.invoke`) | Handoff to a registered task on separate compute with flow suspension; replay reuses the recorded child run and result. See [invocation and suspension](#flow-to-task-invocation-and-suspension). |
+| Durable sleep (`ctx.sleep`) | Suspend-and-resume timer capped at 30 days per sleep; releases compute while suspended and replays on wake. See [durable sleep](#durable-sleep). |
 | Signal waits | Verify an explicit signal API and backend support before use |
 | Parallel durable steps | Unsupported by the sequential implementation described here; verify separately if targeting a different implementation |
 
-Verify signatures against the installed SDK and the current SDK reference before adapting these examples to an existing project. For a multi-capability design, report supported, unsupported, or unverified for each requested operation: inline steps, child-task invocation, timers, signals, and parallel durable calls. Check SDK exports and backend support independently; record the evidence or the missing check for each. A working flow entry point establishes none of the other capabilities. A request to fan out to child tasks needs two separate checks: whether the flow can invoke registered tasks at all (`ctx.invoke`), and whether it can make those calls concurrently. Ordinary-task `ctx.run` support establishes neither.
+Verify signatures against the installed SDK and the current SDK reference before adapting these examples to an existing project. External signal waits and parallel durable calls (`Promise.all` / `asyncio.gather` over `ctx.step` or `ctx.invoke`) are not supported; ordinary-task `ctx.run` concurrency does not establish parallel durable calls.
 
 ```bash
 python -c 'import render; from render import FlowContext, Workflows; print(render.__version__, hasattr(Workflows, "flow"))'
 node -e 'import("@renderinc/sdk/workflows").then((m) => console.log(typeof m.flow, typeof m.StepError))'
 ```
 
-The Python check prints the SDK version and `True` and the TypeScript check prints `function function` when flows are supported. If the import fails, or the checks print `False` or `undefined`, the installed SDK predates flows. Do not upgrade the SDK unless the user asks. Read the SDK changelog first, and verify signatures against the installed package, because the flow API is still evolving.
+The Python check prints the SDK version and `True` and the TypeScript check prints `function function` when flows are supported. When generating flow code for a project whose installed SDK you have not inspected, explicitly tell the user to run this check to confirm their installed SDK exports `flow` before relying on it. If the import fails, or the checks print `False` or `undefined`, the installed SDK predates flows. Do not upgrade the SDK unless the user asks. Read the SDK changelog first, and verify signatures against the installed package, because the flow API is still evolving.
 
 ## Durable Sleep
 
-Durable sleep lets a flow pause and resume later. When suspended, the flow releases its compute; waking starts a new attempt that replays recorded history and continues after the wait. A process-local `time.sleep`, `asyncio.sleep`, or JavaScript timer is not a durable substitute, even inside an inline step. Short waits may complete in-process, so do not promise that every sleep suspends the container.
+**How durable sleep works:** Durable sleep records the wait, suspends the flow (releasing its compute), and on wake starts a new execution attempt that replays recorded history—reusing completed step results without re-running them—and continues after the wait. A process-local `time.sleep`, `asyncio.sleep`, or JavaScript timer is not a durable substitute, even inside an inline step. Short waits may complete in-process, so do not promise that every sleep suspends the container.
 
 Each sleep is capped at **30 days**. Do not promise a longer single wait or present chained sleeps as a verified way around run-lifetime limits; check the current Workflows limits and the selected SDK/backend's duration bounds before implementing long waits.
 
-Before generating sleep code, verify the installed SDK's `FlowContext` implementation, supported duration types/units, and backend rollout for the target language — do not assume support solely from the `sleeping` value on `FlowRunStatus`. When supported, call the durable sleep method directly from the flow function (outside inline steps) and preserve its duration and position across replay. If the installed SDK or environment does not expose a working sleep implementation, describe the design and missing prerequisite instead of inventing runnable syntax.
+Call `ctx.sleep` directly from the flow function (outside inline steps) and preserve its duration and position across replay. Check the installed SDK's `FlowContext.sleep` signature and accepted duration types/units for the target language before generating code.
 
 ## Flow-to-task Invocation and Suspension
 
-`ctx.invoke` hands work to a **registered task** with its own task run, compute, and retry policy. The flow records the child invocation and can suspend while waiting for its result, then replay and continue when the wait completes. This differs from `ctx.step`, which runs a plain helper inline in the flow's process.
+`ctx.invoke` hands work to a **registered task** with its own task run, compute, and retry policy. The flow records the child invocation and suspends while waiting for its result, then replays and continues when the child completes. This differs from `ctx.step`, which runs a plain helper inline in the flow's process.
 
-Before generating invocation code, inspect the installed SDK's `FlowContext` implementation and verify backend support for the target language — do not assume support solely from the `suspended` value on `FlowRunStatus`. Check the language-specific start/wait contract directly (do not assume calling `invoke` blocks, that Python returns the result directly, or that TypeScript and Python wait the same way).
+Check the language-specific `FlowContext.invoke` signature and start/wait contract in the installed SDK (do not assume Python and TypeScript return or await the result identically). Replay reuses the recorded child run and result instead of starting a duplicate. Configure task retries on the registered task and retain idempotency for its external effects.
 
-Once verified, confirm that replay reuses the recorded child run and result instead of starting a duplicate. Configure task retries on the registered task and retain idempotency for its external effects. Do not replace durable invocation with an unrecorded SDK client call or pass a registered task to `ctx.step`. Starting several children and waiting on them is a separate capability check; invocation concurrency does not establish parallel inline-step support. External signals are also a separate feature, not implied by internal suspension/wake support.
+Do not replace durable invocation with an unrecorded SDK client call (`start_task`/`startTask`) inside a flow or pass a registered task to `ctx.step`—neither suspends the flow or preserves a recorded child run across replay. Invocation and suspension do not imply support for external signals or parallel durable calls (do not run parallel `ctx.invoke` or `ctx.step`; for flow + parallel fan-out, invoke a single batch task via `ctx.invoke` that fans out over `ctx.run`).
 
 For both capabilities, follow [recovery verification](durability.md#sleep-and-invocation-verification) before reporting live suspension or resumption as tested.
 
@@ -68,7 +68,7 @@ Verify flow registration and triggering with the selected SDK before switching c
 
 `ctx.step` takes a plain or anonymous function, not a registered task. Every step needs an explicit, stable name as its first argument. Inline functions receive their own arguments, not a task context.
 
-For shared logic, define a plain helper and wrap it in a registered task when task execution is needed. A flow can use the helper inline. Calling the registered task from a flow via `ctx.invoke` requires that feature to be supported; do not emulate it with an unrecorded SDK client call.
+For shared logic, define a plain helper and wrap it in a registered task when task execution is needed. A flow can use the helper inline via `ctx.step`, or hand off to the registered task on isolated compute via `ctx.invoke` (do not emulate durable invocation with an unrecorded SDK client call).
 
 ## Python
 
@@ -77,7 +77,7 @@ Use synchronous workflow definitions and synchronous step functions in Python. `
 Define plain functions, then call them as steps with an explicit retry policy:
 
 ```python
-from render import Retry, Workflows
+from render import FlowContext, Retry, Workflows
 
 app = Workflows()
 
@@ -95,7 +95,7 @@ def summarize(text: str, count: int) -> dict:
 
 
 @app.flow
-def summarize_text(ctx, text: str) -> dict:
+def summarize_text(ctx: FlowContext, text: str) -> dict:
     retry = Retry(max_retries=3, wait_duration_ms=1000, backoff_scaling=2.0)
     normalized = ctx.step("normalize", normalize, text, retry=retry)
     count = ctx.step("count_words", count_words, normalized, retry=retry)
@@ -165,7 +165,7 @@ Put clock reads, UUID generation, randomness, external reads, model calls, and s
 
 Only one durable context call can be active at a time. Await TypeScript steps sequentially; follow the verified Python contract. `Promise.all` or `asyncio.gather` over durable steps is not supported by the sequential execution model. When correcting parallel durable code, explain the alternative explicitly: tasks can fan out with concurrent `ctx.run` calls on separate compute; durable flows use sequential inline `ctx.step` calls and recorded replay. Choose based on whether the caller needs parallel independent tasks or durable orchestration.
 
-- **Flow + parallel fan-out pattern**: when a durable flow needs parallel fan-out across separate compute (and `ctx.invoke` is capability-verified), orchestrate in a `flow()`, call a single registered batch `task()` via `ctx.invoke`, and let that batch task fan out with `Promise.all` / `asyncio.gather` over `ctx.run` (do not run parallel `ctx.invoke`). For a few lightweight, repeatable HTTP calls, `Promise.all` inside one `ctx.step` avoids separate task overhead.
+- **Flow + parallel fan-out pattern**: when a durable flow needs parallel fan-out across separate compute, orchestrate in a `flow()`, call a single registered batch `task()` via `ctx.invoke`, and let that batch task fan out with `Promise.all` / `asyncio.gather` over `ctx.run` (do not run parallel `ctx.invoke`). For a few lightweight, repeatable HTTP calls, `Promise.all` inside one `ctx.step` avoids separate task overhead.
 - **Composition boundaries**: no nested flows (`flow` cannot invoke `flow`; `task` cannot run a `flow`), no `ctx.step` inside a task (`TaskContext` only has `ctx.run`), and no nested `ctx.*` calls inside a step body.
 
 Step arguments and results are recorded as JSON, and `ctx.step` returns the decoded value on the first run as well as on replays. A TypeScript `Date` comes back as a string. A step whose arguments or result cannot be encoded fails without retrying.
@@ -174,13 +174,13 @@ For a divergent replay, follow [replay diagnosis](durability.md#diagnose-a-repla
 
 ### Durable agents and large payloads
 
-For agentic or multi-turn workflows, keep the orchestration loop in `flow()` and wrap model or tool calls in `ctx.step` (or `ctx.invoke` for heavy/isolated tools once verified). Externalize large or growing payloads (such as conversation transcripts or binary blobs) to a database or object storage and pass references/IDs between steps to avoid step payload spills (>250 KB) and terminal `WorkflowLimitError` limits.
+For agentic or multi-turn workflows, keep the orchestration loop in `flow()` and wrap model or tool calls in `ctx.step` (or `ctx.invoke` for heavy/isolated tools). Externalize large or growing payloads (such as conversation transcripts or binary blobs) to a database or object storage and pass references/IDs between steps to avoid step payload spills (>250 KB) and terminal `WorkflowLimitError` limits.
 
 ## Retries, recovery, and side effects
 
 For duplicate external effects, first reconcile step/attempt history with the provider’s transaction records. Explain the possible write-before-recording window as a hypothesis until those records establish the cause.
 
-Recovery and step retries are separate mechanisms: infrastructure recovery replays the orchestration and reuses recorded results; a step retry policy controls whether an unfinished or failed step body can execute again. Flows do not accept a retry policy, and Python's `default_retry` does not apply to them. A step without `retry` defaults to 0 retries (runs once)—unlike `task()`, which retries up to 3 times by default. An infrastructure interruption during a step consumes that step's retry budget. Exhausted steps fail, and OOM kills are terminal, including an OOM inside an inline step (not recoverable via step retries). Once `ctx.invoke` is verified, isolating memory-heavy or unpredictable work in a registered `task()` contains child-container OOMs as a catchable `StepError` in the flow.
+Recovery and step retries are separate mechanisms: infrastructure recovery replays the orchestration and reuses recorded results; a step retry policy controls whether an unfinished or failed step body can execute again. Flows do not accept a retry policy, and Python's `default_retry` does not apply to them. A step without `retry` defaults to 0 retries (runs once)—unlike `task()`, which retries up to 3 times by default. An infrastructure interruption during a step consumes that step's retry budget. Exhausted steps fail, and OOM kills are terminal, including an OOM inside an inline step (not recoverable via step retries). Isolating memory-heavy or unpredictable work in a registered `task()` via `ctx.invoke` contains child-container OOMs as a catchable `StepError` in the flow.
 
 ### Failed Steps
 
@@ -192,22 +192,33 @@ A determinism error, a `WorkflowLimitError`, a context call from inside a step, 
 
 ### External side effects
 
-Steps have at-least-once execution semantics. An external write can succeed before its result is recorded, so recovery may repeat it. Use an idempotency key derived from the business operation, or a database uniqueness constraint/transaction that deduplicates it. Show that identity flowing into the actual write (for example, document_id into an upsert); a comment saying “make this idempotent” or a save helper that only returns a dictionary does not implement persistence. Reuse that identifier across retries and replay; generating a new key for each attempt defeats deduplication. Recorded outputs do not guarantee exactly-once business effects.
+- **At-least-once semantics apply to every step body**: recorded memoization reuses completed results on replay, but steps still have **at-least-once** execution semantics. An external write can succeed before its completion is recorded, so recovery may repeat it. **Even a UUID- or key-generating step body can run again if interrupted before recording**—never claim any step body executes exactly once.
+- **Deduplicate external writes with a stable business-operation key**: use an idempotency key derived from the business operation (or a database uniqueness constraint/transaction), reused across retries and replay; generating a new UUID on every retry attempt defeats deduplication. Show that identity flowing into the actual write (for example, `document_id` into an upsert); a comment saying “make this idempotent” or a save helper that only returns a dictionary does not implement persistence. Recorded outputs alone do not guarantee exactly-once business effects.
+- **Investigate duplicate effects before retrying or refunding**: (1) **inspect workflow step and attempt history** (`render workflows flows runs steps list` / `attempts list`), **and** (2) **reconcile against the payment or external provider's transaction records** (and the idempotency keys actually received). Treat the write-before-recording window as a hypothesis until both records establish the cause.
 
 ## Current Limitations
 
-No nested flows (`flow` cannot invoke `flow`; `task` cannot run a `flow` through `ctx.run`—start flows with the SDK client, CLI, or API), no `ctx.step` inside a task (`TaskContext` only has `ctx.run`), and no nested `ctx.*` calls inside a step body. External signals/webhooks are not yet live. For child-task invocation, timers, signals, and parallel durable calls, use the capability checks under [Availability](#availability); do not infer support from task APIs or invent context methods.
+No nested flows (`flow` cannot invoke `flow`; `task` cannot run a `flow` through `ctx.run`—start flows with the SDK client, CLI, or API), no `ctx.step` inside a task (`TaskContext` only has `ctx.run`), and no nested `ctx.*` calls inside a step body. External signals/webhooks and parallel durable calls (`Promise.all` / `asyncio.gather` over `ctx.step` or `ctx.invoke`) are not supported; do not infer them from task `ctx.run` APIs or invent context methods.
 
 ## Start Flow Runs
 
 Flow slugs use `{workflow-slug}/{flow-name}`. Append `:version` to run a specific version; otherwise the latest version runs.
 
-Python (SDK 1.7.0+ includes `run_flow()`, which polls until terminal state and raises `FlowRunError` on failure/cancellation):
+Python (SDK 1.6.0+ includes non-blocking `start_flow()`; SDK 1.7.0+ adds `run_flow()`, which polls until terminal state and raises `FlowRunError` on failure/cancellation):
 
 ```python
 from render import Render
 
 render = Render()
+
+# Start without waiting (deduplicates caller retries for 24 hours):
+started = render.workflows.start_flow(
+    "my-workflow/summarize_text",
+    ["hello world"],
+    idempotency_key="summarize-document-123",
+)
+
+# Or start and wait for completion:
 details = render.workflows.run_flow(
     "my-workflow/summarize_text",
     ["hello world"],
@@ -222,6 +233,15 @@ TypeScript (SDK 1.7.0+):
 import { Render } from "@renderinc/sdk";
 
 const render = new Render();
+
+// Start without waiting:
+const started = await render.workflows.startFlow(
+  "my-workflow/summarizeText",
+  ["hello world"],
+  { idempotencyKey: "summarize-document-123" },
+);
+
+// Or start and wait for completion:
 const details = await render.workflows.runFlow(
   "my-workflow/summarizeText",
   ["hello world"],
