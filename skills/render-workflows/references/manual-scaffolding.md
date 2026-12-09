@@ -32,7 +32,7 @@ workflows/
 `requirements.txt` (install latest 1.x; requires Python 3.11+ for SDK 1.9.0+):
 
 ```text
-render>=1.8.0
+render>=1.14.0
 ```
 
 `main.py`:
@@ -85,7 +85,7 @@ workflows/
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@renderinc/sdk": "^1.10.0"
+    "@renderinc/sdk": "^1.15.0"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

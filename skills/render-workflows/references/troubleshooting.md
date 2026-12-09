@@ -14,6 +14,7 @@ Run `render --version` and upgrade the CLI if needed. Key workflow feature basel
 - **2.35.0+**: `render workflows flows` commands (`list`, `get`, `runs`, `steps`)
 - **2.37.0+**: local durable flows & crash replay in `render workflows dev` and `render workflows flows list --local`
 - **2.38.0+**: inline step attempt inspection (`render workflows flows runs steps attempts list/show`)
+- **2.42.0+**: local `ctx.sleep`, `ctx.invoke`, and concurrent step completion order in `render workflows dev`
 
 On macOS with Homebrew:
 
@@ -176,11 +177,14 @@ Catch only `StepError`. A determinism error, a `ctx` call from inside a step, or
 
 ### Flow rejects a call or registration
 
-- A Python flow or step function is `async`: Python flows and steps must be sync.
+- A Python flow uses `def` instead of `async def` on Python SDK **1.14.0+** (or uses `async def` on legacy SDK **1.7.0–1.13.0**): in Python SDK 1.14.0+, `@app.flow` requires `async def` and `await` on every `ctx` call (`await ctx.step`, `await ctx.sleep`, `await ctx.invoke`), while step functions may be sync `def` or `async def`. Check `python -m pip show render`.
 - Python runtime is 3.10 with Python SDK 1.9.0+: upgrade to Python 3.11 or later.
 - A flow has a retry policy: set `retry` on its steps instead.
 - A task passes a flow to `ctx.run`, or a flow attempts to invoke another flow: neither is supported—start flows with the SDK client, CLI, or API.
-- A step's function makes a `ctx` call, or a TypeScript flow runs `ctx` calls concurrently: make `ctx` calls one at a time from the flow function.
+- A step's function makes a `ctx` call, or a Python flow (or TypeScript SDK < 1.15.0 for `ctx.step` / < 1.14.0 for `ctx.invoke`) runs `ctx` calls concurrently: keep `ctx` calls outside step bodies, and in Python await one `ctx` call at a time (do not use `asyncio.gather`, `asyncio.TaskGroup`, or `create_task` over `ctx.*`). In TypeScript SDK 1.15.0+, `Promise.all` / `Promise.race` over `ctx.step`, `ctx.sleep`, and `ctx.invoke` is supported.
+- Python flow catches `BaseException` and swallows `FlowSuspended` (SDK 1.14.0+): catch only `StepError` (or specific `Exception` subclasses) and let `FlowSuspended` propagate.
+- Invalid `ctx.sleep` duration: must be between 5 seconds and 30 days (`timedelta` or `<int><ms|s|m|h|d>` string in Python; `DurationString`, whole ms `number`, or `Temporal.Duration` in TypeScript).
+- Keyword arguments passed to Python `ctx.step` (other than `retry=`) or `ctx.invoke`: pass arguments positionally (or bind kwargs with `functools.partial` for `ctx.step`).
 - A step has no name: pass the step name as the first argument to `ctx.step`.
 
 ## API Client
@@ -264,9 +268,9 @@ Read [flows.md](flows.md) for the execution contract and [durability.md](durabil
 | Symptom | Investigation and action |
 | --- | --- |
 | Missing `flow` / `step`, or unknown-method error | Upgrade to a current 1.x SDK release and check the exact `FlowContext` method signatures for your language |
-| Async Python definition rejected | Use synchronous Python workflow definitions and step functions; verify the installed SDK signature |
+| Sync Python flow rejected (or async rejected on SDK < 1.14.0) | Python SDK 1.14.0+ requires `async def` flows and `await ctx.*` (step functions may be sync or async); SDK 1.7.0–1.13.0 required sync `def`. Check `python -m pip show render` and match the installed version |
 | Registered task passed to `ctx.step` | Extract a plain helper for inline `ctx.step` work, or call the registered task from the flow via `ctx.invoke` |
-| Parallel or nested context calls rejected | Sequence durable steps and keep context calls outside step bodies |
+| Parallel or nested context calls rejected | Keep `ctx.*` calls outside step bodies. In Python (one `ctx` call at a time) or TS SDK < 1.15.0, await `ctx` calls sequentially or delegate fan-out to a batch task via `ctx.invoke`; TS SDK 1.15.0+ supports `Promise.all` / `Promise.race` over `ctx.step`, `ctx.sleep`, and `ctx.invoke` |
 | Replay mismatch | Inspect the identified step, inputs, name, and call order; move nondeterminism into steps and preserve stable input ordering |
 | External effect happened twice | Check for a crash after the effect but before the completion record; use business-level idempotency |
 | Interrupted step fails after recovery | Inspect persisted attempt counts and retry budget; infrastructure interruptions consume it |

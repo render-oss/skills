@@ -13,11 +13,13 @@ license: MIT
 compatibility: >-
   Requires Render SDK 1.x (Python SDK 1.9.0+ requires Python 3.11+) and Render
   CLI 2.12.0+ (2.16.0+ for create, 2.35.0+ for deployed flows, 2.37.0+ for
-  local flows). Durable flows require SDK 1.7.0+. Blueprints support
-  "type: workflow" (no service-level plan).
+  local flows, 2.42.0+ for local ctx.sleep/ctx.invoke). Durable flows require
+  SDK 1.7.0+ (1.14.0+ for ctx.sleep, ctx.invoke, and async Python flows; TS
+  1.15.0+ for parallel ctx.step). Blueprints support "type: workflow" (no
+  service-level plan).
 metadata:
   author: Render
-  version: "2.3.0"
+  version: "2.4.0"
   category: workflows
 ---
 
@@ -35,8 +37,10 @@ Use Render SDK 1.x APIs (`render` for Python or `@renderinc/sdk` for TypeScript;
 | `render workflows create` | `1.0.1` (Py) / `1.0.0` (TS) | `2.16.0` |
 | `ctx.metadata` run IDs & idempotency keys | `1.2.0` | `2.29.0` (local `ctx.metadata` IDs) |
 | Durable flows (`@app.flow` / `flow()`, `ctx.step`, `run_flow` / `runFlow`) | `1.7.0` (`1.8.0` Py catchable `StepError`; `1.10.0` TS structured `StepError`) | `2.35.0` (`render workflows flows` CLI) |
-| Local durable flows & crash replay in `render workflows dev`, `flows list --local` | `1.7.0` (`1.8.0+` Py recommended) | `2.37.0` |
+| Local durable flows & crash replay in `render workflows dev`, `flows list --local` | `1.7.0` (`1.14.0+` Py recommended) | `2.37.0` |
 | Inspect inline step retry attempts (`flows runs steps attempts list/show`) | `1.7.0` | `2.38.0` |
+| Durable sleep (`ctx.sleep`), task invocation (`ctx.invoke`), & `async def` Python flows (breaking) | `1.14.0` (Py & TS; Py requires `async def` flows & `await ctx.*`) | `2.42.0` (local `ctx.sleep` & `ctx.invoke`) |
+| Parallel `ctx.step` / `ctx.sleep` / `ctx.invoke` in TypeScript flows (`Promise.all` / `Promise.race`) | `1.15.0` (TS; `1.14.0` for parallel `ctx.invoke`; Python stays sequential) | `2.42.0` (local concurrent completion order) |
 
 Render Workflows and its SDKs evolve quickly. Treat the installed SDK and CLI versions as authoritative for an existing project, and verify actual exports and signatures against the installed package before generating code. For new projects, install the latest 1.x SDK and current CLI.
 
@@ -55,7 +59,7 @@ When the user gives an open-ended getting-started prompt — such as *"Read http
 | Concept | What it is | Lives where |
 | --- | --- | --- |
 | **Workflow** | The deployed Render service (one repo can back multiple workflow services via `rootDir` or start commands, each with its own registered flows and tasks) | `render.yaml` / Render Dashboard |
-| **Flow** (`@app.flow` / `flow()`) | Durable orchestrator: coordinates sequential steps, checkpoints results, supports timed waits, and replays from recorded step results after infrastructure interruptions (at-least-once semantics; external writes still need idempotency) | Registered in your workflow service |
+| **Flow** (`@app.flow` / `flow()`) | Durable orchestrator: coordinates checkpointed steps, supports timed waits (`ctx.sleep`) and task handoff (`ctx.invoke`), and replays from recorded step results after infrastructure interruptions (at-least-once semantics; external writes still need idempotency) | Registered in your workflow service |
 | **Step** (`ctx.step`) | One checkpointed unit of work inside a flow; runs a plain function inline in the flow's process (`ctx.step` defaults to 0 retries and flows have no retry policy; an OOM inside an inline step terminates the flow) | Called inside a flow |
 | **Task** (`@app.task` / `task()`) | Isolated compute job with its own container, compute `plan`, and retry policy (up to 3 retries by default); stateless (no replay) | Registered in your workflow service; triggered directly, fanned out with `ctx.run`, or called from a flow via `ctx.invoke` |
 
@@ -66,9 +70,9 @@ Choose the primitive from the shape of the work before writing code—do not qui
 - **Default to a Flow (`flow()` / `@app.flow`) with `ctx.step`** for multi-step processes—such as AI agents, onboarding pipelines, ETL, or timed waits (`ctx.sleep`)—where you want checkpointed progress, explicit per-step retries (`ctx.step` defaults to 0 retries; flows have no retry policy), or catchable `StepError` fallbacks. External signals/webhooks are not yet live.
 - **Use a Task (`task()` / `@app.task`, retrying up to 3 times by default)** when:
   - the job is a **single standalone unit of work** (send an email, handle a webhook, render a PDF) that does not need mid-run checkpointing,
-  - you need **parallel fan-out across separate compute** (`Promise.all` / `asyncio.gather` over `ctx.run`, since durable `ctx.step` calls are sequential), or
+  - you need **parallel fan-out across separate compute** (`Promise.all` / `asyncio.gather` over `ctx.run` in a Task, or parallel `ctx.invoke` in TypeScript SDK 1.14.0+; inline `ctx.step` runs in the flow's single process, and Python flows run one `ctx` call at a time), or
   - a stage needs **isolated or heavier compute** (its own `plan`, memory, or timeout—an OOM inside an inline `ctx.step` terminates the flow, whereas isolating memory-heavy or unpredictable work in a `task()` via `ctx.invoke` contains OOMs as a catchable `StepError`).
-- **Combine them** when a durable flow needs isolated compute or parallel fan-out: orchestrate in a `flow()` with `ctx.step`, invoke a single registered `task()` via `ctx.invoke` for isolated/heavy work—or a single batch `task()` that fans out with `Promise.all` / `asyncio.gather` over `ctx.run` (do not run parallel `ctx.invoke`). When fixing parallel `ctx.step` calls in a durable flow, replace them with **sequential `ctx.step` calls** (use `Promise.all` inside one `ctx.step` only when a single step fetches a few lightweight, repeatable plain HTTP calls that do not need independent checkpoints).
+- **Combine them** when a durable flow needs isolated compute or parallel fan-out: orchestrate in a `flow()` with `ctx.step`, invoke a registered `task()` via `ctx.invoke` for isolated/heavy work—or invoke a single batch `task()` that fans out with `Promise.all` / `asyncio.gather` over `ctx.run`. In Python SDK **1.14.0+**, flows must be `async def` and await each `ctx` call one at a time (do not use `asyncio.gather` over `ctx.*`). In TypeScript, SDK **1.14.0+** supports parallel `ctx.invoke`, and SDK **1.15.0+** supports `Promise.all` / `Promise.race` over `ctx.step`, `ctx.sleep`, and `ctx.invoke` (when fixing unsupported parallel `ctx.*` calls in Python—or on TypeScript SDK < 1.15.0 for `ctx.step` / < 1.14.0 for `ctx.invoke`—replace them with **sequential `ctx.step` calls** or delegate fan-out to a batch `task()` via `ctx.invoke`).
 - **Durable agents & large payloads**: keep the agent/orchestration loop in `flow()`, wrap model/tool calls in `ctx.step` (or `ctx.invoke` for heavy/isolated tools), and externalize large or growing payloads (transcripts, blobs) to a database or object storage—passing references/IDs between steps to avoid step payload spills (>250 KB) and terminal `WorkflowLimitError` limits.
 - **Composition boundaries**: no nested flows (`flow` cannot invoke `flow`; `task` cannot run a `flow`), no `ctx.step` inside a task (`TaskContext` only has `ctx.run`), and no nested `ctx.*` calls inside a step body.
 

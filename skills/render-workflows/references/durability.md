@@ -31,7 +31,7 @@ Use a disposable development workflow and test data. Verify the backend supports
 4. Interrupt a step mid-attempt and verify retry counts continue across recovery and respect the configured limit. Test the exhausted-budget outcome.
 5. Test a write that succeeds before its completion is recorded. Verify the business operation is deduplicated even if its body executes again.
 6. In an isolated replay fixture or supported test harness, change a recorded step's name/input/order and verify a terminal determinism failure. Deploying new code is not a reliable mismatch test because existing runs retain their original version.
-7. Verify durable parallel calls and registered tasks passed to `ctx.step` are rejected by the selected SDK.
+7. Verify registered tasks passed to `ctx.step` (and nested `ctx.*` calls inside a step body) are rejected, and verify concurrency behavior for the selected SDK (Python flows reject concurrent `ctx.*` calls; TypeScript SDK 1.15.0+ replays parallel `ctx.step` / `ctx.sleep` / `ctx.invoke` in completion order).
 
 If fault injection or durable runtime access is unavailable, report the untested cases explicitly. Function tests, static checks, fixture replay, and deployed recovery tests provide different evidence; do not collapse them into “durability verified.”
 

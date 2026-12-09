@@ -29,6 +29,9 @@ Current source locations:
 | `1.8.0` (Py) | Flows can catch `StepError` after step retry exhaustion and run fallback logic; `default_version_id` on `Workflow` |
 | `1.9.0` | `FlowRunStatus` accepts `suspended` and `sleeping`; **Breaking (Py)**: Python 3.11+ required (drops 3.10) and REST clients migrate to `httpx2` |
 | `1.10.0` | TS `StepError` includes step name and error type (`stepName`, `originalMessage`); Py fixes lost completion-write races and resuming past retries |
+| `1.14.0` (Py) | Adds `await ctx.sleep(duration)` (5s–30d), `await ctx.invoke(task, *args)`, `async def` step functions, and `FlowSuspended`; **Breaking**: `@app.flow` requires `async def` flows and `await` on every `ctx` call (sync `def` flows raise `ValueError`) |
+| `1.14.0` (TS) | Adds `ctx.sleep(duration)` (5s–30d) and `ctx.invoke(task, [args])` (supports starting multiple invokes before awaiting for parallel execution) |
+| `1.15.0` (TS) | Enables parallel `ctx.step`, `Promise.all`, and `Promise.race` over `ctx.step`, `ctx.sleep`, and `ctx.invoke` inside flows (replayed in completion order) |
 
 ## Upgrade Legacy Task Calls
 
