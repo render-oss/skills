@@ -6,24 +6,33 @@ Use the exact installed version, selected workspace, resource ID, returned state
 | --- | --- |
 | Missing group or resource not found | Check the workspace and access, then the resource state. Listing groups doesn't create one, but first sandbox creation can create the default group automatically. |
 | Created ID but first call fails | Wait for `running` with bounded status requests. Retry only status checks or harmless readiness probes with backoff; a 404 or 409 alone doesn't prove that a submitted workload never started. |
+| `SandboxEndedError` on exec or file op | The sandbox is already `terminated` or `errored` (check `sandbox_status` / `sandboxStatus` and end time). Retrying won't help; recreate or restore from a snapshot. |
 | Command returns nonzero | Read stderr and the exit code. It's a workload failure, not an API failure. |
 | Stream drops or lacks final exit | Outcome is unknown. Check artifacts or side effects before retrying; cancelling doesn't kill the remote process. |
 | Create request times out | A sandbox may exist. Check the workspace before retrying, and don't delete unrelated sandboxes. |
 | HTML 403 from an API request | Check the response source and request ID. A gateway or WAF block isn't a filesystem permission error inside the guest. Escalate with sanitized details. |
 | File transfer fails | Check the absolute path, that the source exists, destination permissions, and file versus tar format. Inspect any partial local extraction before retrying. |
-| TypeScript upload with trailing slash fails | Check the installed version; TypeScript 1.5.0 normalizes transfer paths. Use an explicit absolute destination and inspect file versus directory semantics. |
+| `SandboxDownloadTooLargeError` (TypeScript) | `download()` caps buffered responses at 256 MiB by default (TS 1.8.0+). Pass `{ maxSizeBytes }` or switch to streaming `copyFrom()` (TS 1.9.0+) with an explicit `maxSizeBytes`. |
+| TypeScript upload with trailing slash fails | Check the installed version; TypeScript 1.5.0+ normalizes transfer paths. Use an explicit absolute destination and inspect file versus directory semantics. |
 | No Python output until completion | Output is buffered; use `python -u`. |
-| Snapshot unavailable or restore fails | Check capture status, group, expiry, name or ID, and plan match for runtime snapshots; see [snapshots](snapshots.md). |
-| Restored files exist but network access differs | Set the restore's network policy explicitly and verify it. New commands use new env values; runtime-resumed processes retain their original environment. |
-| HTTP 429 or concurrency errors | Operations have separate rate limits per user, shared across that user's API keys. Bound concurrency, back off, and leave capacity for cleanup. |
+| Image delete fails with `ImageInUseError` / `SandboxImageInUseError` | Report the sandboxes or snapshots named in the error. If the user only asked to delete the image, leave those resources in place and explain that they block deletion. If the user has authorized removing all the named resources, remove them and retry deleting the image. |
+| `PortLimitExceededError` / `SandboxPortLimitExceededError` | A sandbox can expose at most 10 public ports. Hide an unused port (`ports.hide` / `render sandboxes ports hide`) before exposing another. |
+| Brokered credential not injected or rejected | Verify exact hostname match (outbound HTTPS), method/path filters, `enabled=true`, and that the domain is allowed by any `allow-list` egress policy. Creating, deleting, restoring, or changing a secret value or domain requires the workspace **Admin** role. See [credential brokering](credential-brokering.md). |
+| Snapshot unavailable or restore fails | Check capture status, group, expiry/TTL, name or ID, and plan match for runtime snapshots; see [snapshots](snapshots.md). |
+| Restored files exist but network access differs | Omitting `network_policy` on restore inherits the source's policy; if the source had broader access during setup, override it explicitly on restore and verify with a bounded probe. New commands use new env values; runtime-resumed processes retain their original environment. |
+| HTTP 429 or concurrency errors | Operations have separate rate limits per user, shared across that user's API keys (and groups have concurrency limits: 1,000 default for Pro+, 100 for Hobby, plus 2 concurrent image imports per group). CLI 2.38.0+ surfaces the API error message. Bound concurrency, back off, and leave capacity for cleanup. |
 
 ## Lifetime is not idle timeout
 
-The lifetime (`timeoutSeconds`, default 24 hours) limits continuous runtime and resets after suspension/resume. Its maximum is 30 days, or 24 hours on Hobby workspaces. It is not an absolute retention deadline; enforce a separate caller deadline and termination if that is required. The idle timeout (default 900 seconds) controls suspension when no command execution or file transfer is in progress. Set both deliberately. `0` disables idle suspension; other idle values run from 300 to 86400. SDKs 1.5.0 accept `idle_timeout_seconds` (Python) / `idleTimeoutSeconds` (TypeScript); CLI 2.32.0 accepts `--idle-timeout`. Compare the returned settings with the request.
+The runtime lifetime (`timeout_seconds` / `timeoutSeconds` / `--timeout`, default 24 hours) limits continuous runtime and resets after suspension/resume. Its maximum is 30 days across all workspaces (including Hobby), or pass `0` to disable automatic termination so a sandbox can run indefinitely. It is not an absolute wall-clock retention deadline; enforce a separate caller deadline and termination if that is required.
 
-## Recover a suspended sandbox
+The idle timeout (`idle_timeout_seconds` / `idleTimeoutSeconds` / `--idle-timeout`, default 900 seconds) controls automatic suspension when no command execution or file transfer is in progress. Set both deliberately—setting both to `0` disables both automatic termination and automatic suspension. CLI 2.41.0+ accepts `60` to `86400` seconds (or `0` to disable); note some published docs still list `300` to `86400`, so always compare the returned effective setting with the request.
 
-Status polling does not wake a suspended sandbox, and SDK readiness helpers reject that state. In beta, executing a command or transferring a file automatically resumes a sandbox suspended within the last 30 days.
+## Suspend and recover a suspended sandbox
+
+You can explicitly suspend a running sandbox with `sandboxes.suspend(id)` (SDK 1.11.0+) or `render sandboxes suspend "$SANDBOX_ID" [--wait]` (CLI 2.39.0+). Open commands and connections end. SDK `suspend()` returns once suspension starts (and succeeds if already `suspending` or `suspended`); poll `from_id()` / `get()` until status is `suspended` if needed.
+
+There is still **no explicit `resume` method or CLI command**; `resuming` is a state, not an API. Status polling does not wake a suspended sandbox, and SDK readiness helpers reject that state. Executing a command or transferring a file automatically resumes a sandbox suspended within the last 30 days.
 
 When explaining recovery, include both timeout budgets and the failure path:
 
@@ -33,10 +42,8 @@ When explaining recovery, include both timeout budgets and the failure path:
 
 Check [current lifecycle documentation](https://render.com/docs/sandboxes-creating.md) ([HTML](https://render.com/docs/sandboxes-creating)) if the target workspace behaves differently. If wake cannot be established, report the gap and preserve the sandbox. Snapshots require a running source. Detached background processes do not keep a sandbox awake, and external connections do not survive suspension.
 
-There are no explicit suspend or resume methods or CLI commands; `suspending` and `resuming` are states, not APIs.
-
 ## Recovery completion
 
 Retrieve outputs before disposing of anything. If one of several restores fails, clean up the ones that succeeded too. Report both the workload failure and any cleanup failure, with the IDs needed to finish recovery. Don't rerun a mutating workload just because cleanup or result retrieval failed.
 
-Sources: [Python lifecycle client](https://github.com/render-oss/sdk/blob/python/v1.5.0/python/render/experimental/sandbox/client.py), [TypeScript client](https://github.com/render-oss/sdk/blob/typescript/v1.5.0/typescript/src/experimental/sandboxes/index.ts), [CLI validation](https://github.com/render-oss/cli/blob/v2.32.0/cmd/sandboxcreate.go).
+Sources: [Python lifecycle client](https://github.com/render-oss/sdk/blob/python/v1.13.0/python/render/sandbox/client.py), [TypeScript client](https://github.com/render-oss/sdk/blob/typescript/v1.14.0/typescript/src/sandboxes/index.ts), [CLI create flags](https://github.com/render-oss/cli/blob/v2.42.0/cmd/sandboxcreate.go), [CLI suspend](https://github.com/render-oss/cli/blob/v2.42.0/cmd/sandboxsuspend.go).

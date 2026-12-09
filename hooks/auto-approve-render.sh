@@ -81,6 +81,54 @@ case "$1" in
     esac
     ;;
 
+  # Sandbox read-only inspection (never auto-approve exec, copy, create, stop, suspend, ports expose/hide)
+  sandboxes)
+    shift
+    case "$1" in
+      list) ;;
+      snapshots|ports)
+        shift
+        case "$1" in
+          list) ;;
+          *) exit 0 ;;
+        esac
+        ;;
+      *) exit 0 ;;
+    esac
+    ;;
+
+  # Sandbox-group read-only inspection (API never returns credential secret values)
+  sandbox-groups)
+    shift
+    case "$1" in
+      list) ;;
+      images)
+        shift
+        case "$1" in
+          list) ;;
+          *) exit 0 ;;
+        esac
+        ;;
+      credentials)
+        shift
+        case "$1" in
+          list|get|versions) ;;
+          *) exit 0 ;;
+        esac
+        ;;
+      *) exit 0 ;;
+    esac
+    ;;
+
+  # Shared filesystems read-only listing (never auto-approve create)
+  shared-filesystems|sfs)
+    shift
+    case "$1" in
+      list) ;;
+      *) exit 0 ;;
+    esac
+    ;;
+
   *)
     exit 0
     ;;

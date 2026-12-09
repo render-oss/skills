@@ -1,43 +1,70 @@
 # CLI operations
 
-These examples target Render CLI 2.32.0, where commands are `render sandboxes` and `render sandbox-groups` (the `ea` prefix is removed). Check the installed version and `--help` before adapting them; newer documentation can describe commands or flags absent from that release. For current documentation, follow the root skill's retrieval workflow: [Markdown](https://render.com/docs/sandboxes-cli-reference.md), [HTML](https://render.com/docs/sandboxes-cli-reference). Installed help is authoritative for available flags when published docs lag.
+These examples target Render CLI 2.42.0, where commands are `render sandboxes` and `render sandbox-groups` (the `ea` prefix is removed). Check the installed version and `--help` before adapting them; newer or older releases can differ, and published CLI docs may lag recent subcommands such as `suspend`, `ports`, `credentials`, and `sandbox-groups environment`. For current documentation, follow the root skill's retrieval workflow: [Markdown](https://render.com/docs/sandboxes-cli-reference.md), [HTML](https://render.com/docs/sandboxes-cli-reference). Installed help is authoritative for available flags.
 
 ## Establish access
 
 Use the existing CLI login or `RENDER_API_KEY`, and check `render whoami --output json` and `render workspace current --output json`. The CLI's workspace is set separately from the SDK's `RENDER_WORKSPACE_ID`; automation can use `RENDER_WORKSPACE`. Don't switch workspaces silently. For setup, see [CLI docs](https://render.com/docs/cli.md) ([HTML](https://render.com/docs/cli)).
 
-`render sandbox-groups list --output json` lists groups. 2.32.0 has no sandbox `get` subcommand; find the sandbox in `list` output, or use the SDK.
+`render sandbox-groups list --output json` lists groups. CLI 2.42.0 still has no sandbox `get` subcommand; find the sandbox in `render sandboxes list --output json`, or use the SDK. In CLI 2.37.0+, `render sandboxes list` opens an interactive TUI in a terminal—pass `--output text` for a plain table or `--output json` for scripts.
 
-## Create, execute, retrieve, stop
+## Create, execute, retrieve, suspend, stop
 
 Run these one at a time, not as an unattended script. Use `--wait` to wait for `running` before `exec`, and retain the created ID even if waiting fails. In automation, bound both polling and individual CLI calls. If a supported `--wait` fails, retain any printed resource ID and inspect its state before retrying creation.
 
 ```bash
-render sandboxes create --timeout 600 --network-policy deny-all --wait --output json
-render sandboxes list --output json
+render sandboxes create --name my-job --timeout 600 --network-policy deny-all --wait --output json
+render sandboxes list --name my-job --output json
 render sandboxes exec "$SANDBOX_ID" -- bash -c 'printf "hello\n" > /tmp/result.txt'
 render sandboxes copy "$SANDBOX_ID:/tmp/result.txt" ./result.txt
+render sandboxes suspend "$SANDBOX_ID" --wait
 render sandboxes stop "$SANDBOX_ID" --confirm
 ```
 
 Download and check the output before `stop`. In scripts, use a cleanup trap that keeps the original exit status and reports any failed cleanup with the sandbox ID. Stop only sandboxes the task says to dispose of. `stop` without `--confirm` only previews; `--confirm` terminates.
 
+`render sandboxes suspend "$SANDBOX_ID" [--wait]` (2.39.0+) suspends a running sandbox (`--wait` waits up to 60 seconds for `suspended`). Open commands and connections end; suspending a sandbox that is already `suspending` or `suspended` succeeds. There is still no explicit `resume` subcommand—`exec` or `copy` resumes a sandbox suspended within the last 30 days.
+
 `exec ID -- COMMAND` passes argv, so pipes, redirects, `&&`, variables, and `cd` need an explicit `bash -c '...'`. Single-quote it so the host shell doesn't expand it. Plain commands work directly: `exec "$SANDBOX_ID" -- python /tmp/job.py`.
 
 `copy` (alias `cp`) takes local paths and `ID:/absolute/remote/path`, including directories. A successful copy doesn't mean the workload succeeded.
 
-## Creation options
+## Creation options, snapshots, images, ports, and groups
 
-Run `render sandboxes create --help` for the complete flag list and supported values, then follow [creation decisions](creation-options.md). Use an explicit timeout and network policy. `--wait` controls startup readiness, not sandbox lifetime; check its bound in installed help.
+Run `render sandboxes create --help` for the complete flag list and supported values, then follow the root creation checklist. Use `--group "$GROUP_ID"` (`--sandbox-group` remains as an alias), an explicit `--timeout` (`0` disables the lifetime limit; omit for the 24-hour default), `--idle-timeout` (`60`–`86400` seconds in CLI 2.41.0+, or `0` to disable), and `--network-policy`. `--wait` controls startup readiness, not sandbox lifetime; check its bound in installed help.
 
-For the recommended runtime snapshot, capture with `render sandboxes snapshots create "$SANDBOX_ID" --kind runtime --name NAME --wait`. Set `SNAPSHOT_PLAN` to the plan returned for that snapshot. An offline restore uses:
+**Snapshots:** For the recommended runtime snapshot, capture with `render sandboxes snapshots create "$SANDBOX_ID" --kind runtime --name NAME --wait`. Set `SNAPSHOT_PLAN` to the plan returned for that snapshot. An offline restore uses:
 
 ```bash
-render sandboxes create --from NAME --sandbox-group "$GROUP_ID" --plan "$SNAPSHOT_PLAN" --timeout 600 --network-policy deny-all --wait
+render sandboxes create --from NAME --group "$GROUP_ID" --plan "$SNAPSHOT_PLAN" --timeout 600 --network-policy deny-all --wait
 ```
 
-Use `--kind filesystem` only for deliberate file-only capture or a plan change. Restore only after capture is available. See [snapshots](snapshots.md). There are no suspend, resume, or credential subcommands.
+Use `--kind filesystem` only for deliberate file-only capture or a plan change. Restore only after capture is available. See [snapshots](snapshots.md).
 
-Build an image with `render sandbox-groups builds create python:3.13 --name python --group "$GROUP_ID" --output json`. Record the returned ID and poll `render sandbox-groups builds get "$BUILD_ID" --group "$GROUP_ID" --output json` with a deadline until `succeeded`, stopping on `failed`. Only then use `render sandboxes create --build "$BUILD_ID" --sandbox-group "$GROUP_ID" --timeout 600 --network-policy deny-all --wait --output json`. Group creation is available through `render sandbox-groups create --name NAME`; confirm the intended workspace and region first.
+**Custom images (2.34.0+ / 2.37.0+):** Use `render sandbox-groups images` and `--image` (the older `builds` subcommand and `--build` flag are deprecated; see [custom images](custom-images.md) for image requirements and limits):
 
-Sources: [2.32.0 commands](https://github.com/render-oss/cli/tree/v2.32.0/cmd), [create flags and validation](https://github.com/render-oss/cli/blob/v2.32.0/cmd/sandboxcreate.go).
+```bash
+render sandbox-groups images import python:3.13 --name python --group "$GROUP_ID" --wait --output json
+render sandbox-groups images list --group "$GROUP_ID" --output json
+render sandboxes create --image python --group "$GROUP_ID" --timeout 600 --network-policy deny-all --wait --output json
+render sandbox-groups images delete "$IMAGE_ID" --group "$GROUP_ID" --confirm
+```
+
+For private registries, pass `--registry-username USER --registry-password-stdin` and pipe the token over stdin. `images delete` previews without `--confirm` and refuses images still referenced by sandboxes or snapshots.
+
+**Exposed public ports (2.40.0+):** Expose up to 10 TCP ports at creation with `--expose-ports 8080,6080`, or manage them dynamically with `render sandboxes ports expose "$SANDBOX_ID" 8080`, `render sandboxes ports list "$SANDBOX_ID"`, and `render sandboxes ports hide "$SANDBOX_ID" 8080`. See [networking and security](networking-and-security.md#private-networking-and-exposed-public-ports).
+
+**Brokered credentials (2.36.0+):** Manage group-level outbound gateway credentials with `render sandbox-groups credentials create|list|get|update|delete|restore|versions` (Admin required for create/delete/restore/secret or domain changes; see [credential brokering](credential-brokering.md)). Pass secrets via `--value-file -` on stdin rather than argv:
+
+```bash
+printf '%s' "$API_TOKEN" | render sandbox-groups credentials create inference-key \
+  --group "$GROUP_ID" --domain api.example.com --value-file - \
+  --injection-type header --injection-name Authorization \
+  --injection-template 'Bearer ${SECRET}'
+```
+
+**Sandbox groups (2.36.0+–2.38.0+):** Create a group with `render sandbox-groups create --name NAME [--environment ENV]` (confirm workspace and region first). Manage groups with `render sandbox-groups default set "$GROUP_ID"`, `render sandbox-groups environment set "$GROUP_ID" "$ENV"` / `remove "$GROUP_ID"`, and `render sandbox-groups delete "$GROUP_ID" --confirm` (previews without `--confirm`; cannot delete the workspace's default group).
+
+**Shared filesystems (public alpha).** In CLI 2.40.0+, list workspace filesystems with `render sfs list --output json` or mount one at sandbox creation with `render sandboxes create --shared-filesystem agent-data:/data --wait`. Standalone creation with `render sfs create --name agent-data` requires CLI 2.41.0+. `sfs` is an alias for `shared-filesystems`. See [shared filesystems](shared-filesystems.md) for mount and deletion limits.
+
+Sources: [2.42.0 commands](https://github.com/render-oss/cli/tree/v2.42.0/cmd), [create flags](https://github.com/render-oss/cli/blob/v2.42.0/cmd/sandboxcreate.go), [image import](https://github.com/render-oss/cli/blob/v2.42.0/cmd/sandboximagesimport.go), [ports](https://github.com/render-oss/cli/blob/v2.42.0/cmd/sandboxports.go), [credentials](https://github.com/render-oss/cli/blob/v2.42.0/cmd/sandboxcredentials.go), [shared filesystems](https://github.com/render-oss/cli/blob/v2.42.0/cmd/sharedfilesystems.go).
