@@ -6,7 +6,7 @@ Use the Render CLI's local task server to register and run tasks without deployi
 
 ## Prerequisites
 
-- Render CLI **2.12.0+** for local tasks; **2.16.0+** for scaffolding and CLI deployment; **2.29.0+** for local `ctx.metadata` run IDs (requires SDK 1.2.0+); **2.37.0+** for local durable flows (`ctx.step`, crash replay, and `render workflows flows list --local`)
+- Render CLI **2.12.0+** for local tasks; **2.16.0+** for scaffolding and CLI deployment; **2.29.0+** for local `ctx.metadata` run IDs (requires SDK 1.2.0+); **2.37.0+** for local durable flows (`ctx.step`, crash replay, and `render workflows flows list --local`); **2.42.0+** for local `ctx.sleep`, `ctx.invoke`, and concurrent step completion order
 - A Python (3.11+ for SDK 1.9.0+) or TypeScript workflow project with its dependencies installed
 - A non-Docker workflow start command; Docker-based workflows do not currently support the local task server
 
@@ -70,7 +70,7 @@ Inputs:
 
 ## Run and Inspect Durable Flows Locally (CLI 2.37.0+)
 
-Starting in CLI **2.37.0**, `render workflows dev` runs durable flows (`@app.flow` / `flow()`) with inline `ctx.step` calls, logs step starts, retries, completions, and failures in the dev server terminal, and replays a flow if its subprocess crashes.
+Starting in CLI **2.37.0**, `render workflows dev` runs durable flows (`@app.flow` / `flow()`) with inline `ctx.step` calls, logs step starts, retries, completions, and failures in the dev server terminal, and replays a flow if its subprocess crashes. Starting in CLI **2.42.0**, `render workflows dev` also executes `ctx.sleep` (in real time) and `ctx.invoke` (reporting `paused` while sleeping or waiting on invoked tasks) and records completion order for concurrent TypeScript steps on replay.
 
 - List registered local flows with `render workflows flows list --local` (as of CLI 2.37.0, `render workflows tasks list --local` no longer lists flows).
 - Run a local flow interactively by selecting it from `render workflows flows list --local`, or non-interactively via the local dev server's task-run route:

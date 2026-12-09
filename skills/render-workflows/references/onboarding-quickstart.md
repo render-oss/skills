@@ -33,7 +33,7 @@ Use the results to skip redundant questions and catch version mismatches early:
   2. **Detected repo or parent-repo language** (check the current directory and enclosing repo root if inside a subfolder): Python (`pyproject.toml`, `requirements.txt`, `uv.lock`, `poetry.lock`, `Pipfile`, `setup.py`, `.venv/`, `*.py`) when Python 3.11+ is available (Python SDK `1.9.0+` requires 3.11+); TypeScript (`package.json`, `tsconfig.json`, `pnpm-lock.yaml`, `yarn.lock`, `*.ts`/`*.js`) when Node 18+ is available. If the repo uses another language without a Workflows SDK (e.g., Go, Ruby, Rust), place the workflow in a `workflows/` subfolder using whichever supported runtime (TypeScript or Python) is installed.
   3. **Sole installed local runtime in an empty workspace**: if only Python 3.11+ (no Node 18+) is installed, use Python; if only Node 18+ (no Python 3.11+) is installed, use TypeScript.
   4. **Empty-workspace tie-breaker when both runtimes are installed**: default to **TypeScript** without asking a language-selection question (noting that Python is equally supported if they prefer it).
-- **Versions**: install the latest `1.x` SDK for new projects; check feature minimums in [SKILL.md](../SKILL.md) (CLI `2.16.0+` for `create`, `2.35.0+` for deployed `flows` commands, `2.37.0+` for local flows in `render workflows dev`). If `render` is missing, install it using [SKILL.md](../SKILL.md#check-current-sources) (remember `export PATH="$HOME/.local/bin:$PATH"` after `install.sh` on Linux).
+- **Versions**: install the latest `1.x` SDK for new projects; check feature minimums in [SKILL.md](../SKILL.md) (SDK `1.14.0+` for `ctx.sleep`, `ctx.invoke`, and async Python flows; TS `1.15.0+` for parallel `ctx.step`; CLI `2.16.0+` for `create`, `2.35.0+` for deployed `flows` commands, `2.37.0+` for local flows in `render workflows dev`, `2.42.0+` for local `ctx.sleep`/`ctx.invoke`). If `render` is missing, install it using [SKILL.md](../SKILL.md#check-current-sources) (remember `export PATH="$HOME/.local/bin:$PATH"` after `install.sh` on Linux).
 - **Project layout**:
   - **Empty directory (standalone)**: put files at the repo root (`src/main.ts`, `package.json`, `tsconfig.json`, `.gitignore` — or `main.py`, `requirements.txt`, `.gitignore`) and omit `--root-directory` when deploying.
   - **Existing repo**: place the workflow under `workflows/` (pass `--root-directory workflows` when deploying) or add a dedicated `workflows:start` script without altering unrelated app startup. Note any slow handler/job as a migration option. See [manual-scaffolding.md](manual-scaffolding.md) for minimal existing-repo integration patterns.
@@ -57,13 +57,13 @@ Never block a first run on external API keys — ship a deterministic zero-key f
 
 Use the language selected in Step 1 (explicit choice → detected repo/parent-repo language → sole installed local runtime → TypeScript tie-breaker in an empty workspace when both runtimes are installed, with a matching SDK client). Use sample data without external API keys.
 
-The default sequence is a recorded search step → short durable sleep (`ctx.sleep`) → invoke a registered analysis task (`ctx.invoke`) and await its result → recorded synthesis step. Keep `ctx.sleep` and `ctx.invoke` in the flow body, outside inline steps, and configure retries on the step/task that does the work. Check the installed SDK's `FlowContext.sleep` and `FlowContext.invoke` signatures before writing the calls.
+The default sequence is a recorded search step → short durable sleep (`await ctx.sleep("10s")`) → invoke a registered analysis task (`await ctx.invoke(analyze_sources, topic, docs)` in Python or `await ctx.invoke(analyzeSources, [topic, docs])` in TypeScript) → recorded synthesis step. Keep `ctx.sleep` and `ctx.invoke` in the flow body, outside inline steps, and configure retries on the step/task that does the work. Requires SDK `1.14.0+` (Python flows must be `async def` and await every `ctx` call) and CLI `2.42.0+` for local `ctx.sleep`/`ctx.invoke` execution.
 
 When presenting this demo to the user, explain the boundary in one plain sentence—for example: *"`researchAgent` is a **Flow** that checkpoints each `ctx.step` and pauses with `ctx.sleep`, while the analysis stage is a **Task** called via `ctx.invoke` so it runs on its own isolated compute."*
 
 ### Inline-Only Starter Variant (`researchAgent`)
 
-Requires SDK `1.7.0+` (`1.8.0+` Python for catchable `StepError`) and CLI `2.37.0+` for local replay. Install the latest `1.x` SDK (`npm install @renderinc/sdk` or `pip install render`) and include a `.gitignore` (`node_modules/`, `dist/`, `.venv/`, `.env`) before pushing.
+Requires SDK `1.7.0+` (`1.14.0+` Python for `async def` flows shown below; `1.8.0+` Python for catchable `StepError`) and CLI `2.37.0+` for local replay. Install the latest `1.x` SDK (`npm install @renderinc/sdk` or `pip install render`) and include a `.gitignore` (`node_modules/`, `dist/`, `.venv/`, `.env`) before pushing.
 
 #### TypeScript (standalone root; prefix with `workflows/` inside an existing repo)
 
@@ -80,7 +80,7 @@ Requires SDK `1.7.0+` (`1.8.0+` Python for catchable `StepError`) and CLI `2.37.
     "workflows:start": "node dist/main.js"
   },
   "dependencies": {
-    "@renderinc/sdk": "^1.10.0"
+    "@renderinc/sdk": "^1.15.0"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
@@ -168,9 +168,9 @@ if (process.env.RENDER_USE_LOCAL_DEV === "true") {
 
 #### Python (explicit request, existing Python project, or Python-only runtime)
 
-`main.py` + `client.py`, sync flow & steps.
+`main.py` + `client.py`, `async def` flow (`await ctx.step(...)`; step functions may be sync `def` or `async def`).
 
-`requirements.txt`: `render>=1.8.0` (Python 3.11+ for SDK 1.9.0+).
+`requirements.txt`: `render>=1.14.0` (requires Python 3.11+).
 
 `main.py`:
 
@@ -205,13 +205,13 @@ def synthesize(topic: str, points: list[str]) -> dict:
 
 
 @app.flow
-def research_agent(ctx: FlowContext, topic: str) -> dict:
-    docs = ctx.step("search_docs", search_docs, topic, retry=RETRY)
+async def research_agent(ctx: FlowContext, topic: str) -> dict:
+    docs = await ctx.step("search_docs", search_docs, topic, retry=RETRY)
     try:
-        points = ctx.step("analyze_results", analyze_results, topic, docs, retry=RETRY)
+        points = await ctx.step("analyze_results", analyze_results, topic, docs, retry=RETRY)
     except StepError:
-        points = ctx.step("fallback_analysis", lambda t: [f"Fallback notes for {t}"], topic)
-    return ctx.step("synthesize", synthesize, topic, points)
+        points = await ctx.step("fallback_analysis", lambda t: [f"Fallback notes for {t}"], topic)
+    return await ctx.step("synthesize", synthesize, topic, points)
 
 
 if __name__ == "__main__":
