@@ -12,7 +12,7 @@ license: MIT
 compatibility: Render CLI v2.7.0+ for validation; v2.35.0+ for public-alpha Blueprint operations. Inspect installed help for current capabilities.
 metadata:
   author: Render
-  version: "1.1.0"
+  version: "1.1.1"
   category: operations
 ---
 
@@ -28,6 +28,7 @@ Before installing, authenticating, selecting a workspace, or running commands, r
 - **Tailing logs** in real time
 - **Opening psql** to a Render Postgres database
 - **SSHing** into a running service or launching an ephemeral shell
+- **Running isolated ephemeral workloads** via `render sandboxes` and `render sandbox-groups` (see **render-sandboxes**)
 - **Validating, planning, and approving** a Blueprint
 - **Scripting** Render operations in CI/CD pipelines
 - **Installing** agent skills for AI coding tools
@@ -110,6 +111,7 @@ Override the configuration directory with `RENDER_CLI_CONFIG_DIR`. `RENDER_CLI_C
 
 ## Related Skills
 
+- **render-sandboxes** — Disposable microVMs via `render sandboxes` and `render sandbox-groups` (use instead of `render ssh --ephemeral` for untrusted or standalone isolated execution)
 - **render-deploy** — End-to-end deployments, Blueprint planning and approval through MCP or CLI
 - **render-blueprints** — `render.yaml` authoring and validation
 - **render-postgres** — Database connections, `render psql` usage

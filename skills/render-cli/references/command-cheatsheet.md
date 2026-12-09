@@ -59,6 +59,20 @@ render ssh srv-xxx --ephemeral
 render ssh srv-xxx -e
 ```
 
+## Sandboxes
+
+For untrusted or standalone isolated microVMs (unlike `render ssh --ephemeral`, which attaches to a deployed service's environment and private network), use `render sandboxes` and `render sandbox-groups` (see **render-sandboxes** for full flags, snapshots, and egress safety):
+
+```bash
+render sandboxes list -o json
+
+if sandbox=$(render sandboxes create --timeout 600 --network-policy deny-all --wait -o json) &&
+   sandbox_id=$(jq -er '.id | strings | select(length > 0)' <<< "$sandbox"); then
+  render sandboxes exec "$sandbox_id" -- bash -c 'echo hello'
+  render sandboxes stop "$sandbox_id" --confirm
+fi
+```
+
 ## Database (psql)
 
 ```bash

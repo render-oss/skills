@@ -19,7 +19,7 @@ compatibility: >-
   service-level plan).
 metadata:
   author: Render
-  version: "2.4.0"
+  version: "2.4.1"
   category: workflows
 ---
 
@@ -74,6 +74,7 @@ Choose the primitive from the shape of the work before writing code—do not qui
   - a stage needs **isolated or heavier compute** (its own `plan`, memory, or timeout—an OOM inside an inline `ctx.step` terminates the flow, whereas isolating memory-heavy or unpredictable work in a `task()` via `ctx.invoke` contains OOMs as a catchable `StepError`).
 - **Combine them** when a durable flow needs isolated compute or parallel fan-out: orchestrate in a `flow()` with `ctx.step`, invoke a registered `task()` via `ctx.invoke` for isolated/heavy work—or invoke a single batch `task()` that fans out with `Promise.all` / `asyncio.gather` over `ctx.run`. In Python SDK **1.14.0+**, flows must be `async def` and await each `ctx` call one at a time (do not use `asyncio.gather` over `ctx.*`). In TypeScript, SDK **1.14.0+** supports parallel `ctx.invoke`, and SDK **1.15.0+** supports `Promise.all` / `Promise.race` over `ctx.step`, `ctx.sleep`, and `ctx.invoke` (when fixing unsupported parallel `ctx.*` calls in Python—or on TypeScript SDK < 1.15.0 for `ctx.step` / < 1.14.0 for `ctx.invoke`—replace them with **sequential `ctx.step` calls** or delegate fan-out to a batch `task()` via `ctx.invoke`).
 - **Durable agents & large payloads**: keep the agent/orchestration loop in `flow()`, wrap model/tool calls in `ctx.step` (or `ctx.invoke` for heavy/isolated tools), and externalize large or growing payloads (transcripts, blobs) to a database or object storage—passing references/IDs between steps to avoid step payload spills (>250 KB) and terminal `WorkflowLimitError` limits.
+- **Untrusted or agent-generated code**: Workflows run trusted code with your service's env vars and private network; when a flow or task needs to execute untrusted or LLM-generated code, run it in a disposable microVM via **`render-sandboxes`** instead.
 - **Composition boundaries**: no nested flows (`flow` cannot invoke `flow`; `task` cannot run a `flow`), no `ctx.step` inside a task (`TaskContext` only has `ctx.run`), and no nested `ctx.*` calls inside a step body.
 
 **Explaining the choice to users:** Lead with what they are building, not SDK taxonomy. State why you chose a flow, a task, or both in one plain sentence (for example, *"I made this a Flow so each step checkpoints and retries independently"* or *"I made this a Task so each item fans out in parallel on its own compute"*).
@@ -356,6 +357,7 @@ Before setting a task's `plan`, estimating cost, or advising on capacity, consul
 
 ## Related Skills
 
+- `render-sandboxes`: run untrusted or agent-generated code in disposable microVMs from a flow or task
 - `render-blueprints`: `type: workflow` in `render.yaml`, previews, wiring
 - `render-deploy`: Blueprint apply flow for multi-service apps that include a workflow
 - `render-debug`: diagnose deployment and runtime failures

@@ -31,6 +31,8 @@ Cron jobs and Workflows use invocation-based execution models. The ordinary inst
 
 Render Postgres and Render Key Value are fully managed datastores, not general-purpose compute service types for running application code. Use Render Postgres for relational data and Render Key Value for use cases such as shared caching and job queues. An attached persistent disk is a storage feature of certain compute services, not a service type of its own.
 
+Render Sandboxes are disposable Linux microVMs created via SDK or CLI for running untrusted, user-submitted, or agent-generated code and isolated ephemeral environments. They are not deployed services or Blueprint types; use the `render-sandboxes` skill instead of running untrusted code inside a service or workflow.
+
 After selecting a type, fetch the product article linked from the service-types reference before relying on details such as supported runtimes and sources, plans, scaling, networking, disks, health checks, deployment behavior, scheduling semantics, availability, or limits. These capabilities are not uniform across service types and can change independently.
 
 Human-facing service names do not always map directly to configuration identifiers or structure. When creating or editing a Blueprint, fetch the current Blueprint specification and use its service-type schema instead of inferring fields or values from this overview. In particular, do not assume that every Dashboard service type has a same-named Blueprint `type` or that managed datastores are declared like compute services.
