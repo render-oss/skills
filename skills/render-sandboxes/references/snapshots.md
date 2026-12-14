@@ -7,7 +7,7 @@ Baseline: Python SDK 1.13.0, TypeScript SDK 1.14.0, and CLI 2.42.0, SDKs checked
 | `filesystem` | Writable filesystem, saved files, installed dependencies | May use a different plan |
 | `runtime` | Filesystem plus memory and CPU state | Must match snapshot plan |
 
-Recommend `runtime` for reusable environments: it is the default and restores faster. Choose `filesystem` when the user specifically needs files without process memory/CPU state, or wants to restore onto a different plan. External connections do not survive either kind, and snapshots do not include mounted [shared filesystems (public alpha)](shared-filesystems.md) (restoring a `runtime` snapshot whose source mounted an SFS must mount the exact same SFS at the exact same mount path).
+Recommend `runtime` for reusable environments: it is the default and restores faster. Choose `filesystem` when the user specifically needs files without process memory/CPU state, or wants to restore onto a different plan. External connections do not survive either kind, and snapshots do not include mounted [shared filesystems (public alpha)](shared-filesystems.md) (restoring a `runtime` snapshot whose source mounted an SFS must mount every SFS the source mounted, each at the same mount path).
 
 ## Keep secrets out of reusable snapshots
 

@@ -8,7 +8,7 @@ compatibility: >-
   installed version before generating code or commands.
 metadata:
   author: Render
-  version: "1.4.0"
+  version: "1.4.1"
   category: sandboxes
 ---
 
@@ -59,7 +59,7 @@ Treat the installed client as authoritative; check this table before using newer
 Retrieve the current client contract (`render sandboxes create --help` or the SDK reference) rather than reconstructing flags, parameters, plans, or limits from memory:
 
 1. **Access & placement:** The SDK caller needs `RENDER_API_KEY` and `RENDER_WORKSPACE_ID` (never pass the Render API key into the sandbox; users can manually create a least-privilege [scoped API key](references/credential-brokering.md#scoped-render-api-keys-caller-credentials) in the Render Dashboard). Confirm workspace and sandbox group (`sandbox_group_id`/`sandboxGroupId`/`--group`; ignore deprecated `region`).
-2. **Source & labels:** Choose the default image, a ready imported image (`image`/`--image`), or an available snapshot (image and snapshot sources are mutually exclusive). Optionally set `name`, expose up to 10 TCP ports (`expose_ports`/`exposePorts`/`--expose-ports`), or mount at most 1 shared filesystem at creation (`shared_filesystems`/`sharedFilesystems`/`--shared-filesystem`, public alpha).
+2. **Source & labels:** Choose the default image, a ready imported image (`image`/`--image`), or an available snapshot (image and snapshot sources are mutually exclusive). Optionally set `name`, expose up to 10 TCP ports (`expose_ports`/`exposePorts`/`--expose-ports`), or mount shared filesystems at creation (`shared_filesystems`/`sharedFilesystems`/`--shared-filesystem`, public alpha).
 3. **Compute & timeouts:** Verify plan and limits in [plans and limits](references/plans-and-limits.md). Runtime restores must match the snapshot's plan; filesystem restores can change plans. Keep startup wait, continuous runtime (`0` disables termination), and idle suspension (`0` disables suspension) distinct.
 4. **Network & secrets:** Pass `network_policy`/`networkPolicy`/`--network-policy` deliberately—fresh sandboxes default to `allow-all`, and restores inherit the source's policy and timeouts unless overridden. Use `deny-all` for offline jobs or the narrowest `allow-list`. Guest code can read `env`; use [credential brokering](references/credential-brokering.md) (`sandboxes.credentials`) for outbound HTTPS secrets guest code must not read.
 5. **Track before waiting:** Record the created ID before waiting for `running`. A failed wait does not terminate the sandbox.

@@ -15,7 +15,7 @@ A shared filesystem (SFS) provides persistent storage mounted across multiple sa
 - **Idempotent creation:** Creating an SFS that already exists returns it unchanged (fails if it is in a different region). Mounting an unknown name on `sandboxes.create` auto-creates it.
 - **Current public alpha constraints:**
   - Mount **only at sandbox creation** (cannot attach to an already-running sandbox).
-  - **Maximum 1 SFS per sandbox** (any number of sandboxes can mount the same SFS).
+  - **Up to 4 SFS per sandbox** (the API rejects more), each mounted once, at mount paths that do not overlap (any number of sandboxes can mount the same SFS). Render CLI 2.42.0 takes one `--shared-filesystem`, so mount several with the SDK.
   - **Oregon region only** and **sandboxes only** (other Render service types cannot mount an SFS).
   - **No delete API yet** — an SFS cannot currently be deleted.
   - **Mount shadowing:** Mounting over an existing local directory shows SFS contents while preserving hidden local files underneath (snapshots include hidden local files, not SFS contents).
@@ -40,7 +40,7 @@ An SFS does **not** automatically lock files across sandboxes:
 ## Snapshots, backups, and limits
 
 - **Excluded from snapshots:** Neither `filesystem` nor `runtime` snapshots include SFS contents, and mounting an SFS on restore does not revert SFS data to snapshot time. To back up SFS data, mount it in a sandbox and copy files to separate storage.
-- **Runtime snapshot restore rule:** When restoring from a `runtime` snapshot whose source sandbox mounted an SFS, the restored sandbox **must mount the exact same SFS at the exact same mount path**. If the source did not mount an SFS, the restored sandbox may mount one freely.
+- **Runtime snapshot restore rule:** When restoring from a `runtime` snapshot whose source sandbox mounted an SFS, the restored sandbox **must mount every SFS the source mounted, each at the same mount path**. It may also mount additional SFS.
 - **Public alpha limits & pricing:** Up to **100 GB per SFS** and **200 GB combined across all SFS in a workspace** (subject to change during public alpha). Shared filesystems are not currently billed during public alpha.
 
 Sources: [Python SFS client](https://github.com/render-oss/sdk/tree/python/v1.13.0/python/render/shared_filesystem), [TypeScript SFS client](https://github.com/render-oss/sdk/tree/typescript/v1.14.0/typescript/src/sharedFilesystems), [CLI SFS commands](https://github.com/render-oss/cli/blob/v2.42.0/cmd/sharedfilesystems.go).
