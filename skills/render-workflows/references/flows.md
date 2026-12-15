@@ -12,11 +12,14 @@ Python and TypeScript SDK **1.7.0+** expose durable flows (`@app.flow` / `flow()
 - **SDK 1.14.0+ (Python)**: adds `await ctx.sleep(duration)` (5s–30d), `await ctx.invoke(task, *args)`, `async def` step functions (sharing an event loop within an attempt), and `FlowSuspended` (`BaseException`, let it propagate). **Breaking:** `@app.flow` now **requires `async def` flows and `await` on every `ctx` call** (`await ctx.step(...)`, `await ctx.sleep(...)`, `await ctx.invoke(...)`); sync `def` flows raise `ValueError`. Python flows still run one `ctx` call at a time (`asyncio.gather`, `asyncio.TaskGroup`, or `create_task` over `ctx.*` fails the run). *(Python SDK 1.7.0–1.13.0 required sync `def` flows and steps without `await`.)*
 - **SDK 1.14.0+ (TypeScript)**: adds `ctx.sleep(duration)` (5s–30d) and `ctx.invoke(task, [args])` (starts the task immediately when called, allowing parallel `ctx.invoke` before awaiting).
 - **SDK 1.15.0+ (TypeScript)**: enables parallel `ctx.step`, `Promise.all`, and `Promise.race` over `ctx.step`, `ctx.sleep`, and `ctx.invoke` inside a flow, replaying them in completion order.
+- **SDK 1.16.0+ (Python)**: adds `await ctx.wait_for_signal(channel_name)`.
+- **SDK 1.17.0+ (TypeScript)**: adds `ctx.waitForSignal(channelName)`.
 - **CLI 2.35.0+**: adds `render workflows flows` commands (`list`, `get`, `runs start/list/show/cancel`, `runs steps list/show`).
 - **CLI 2.36.0+**: `render workflows list` includes flows; `render workflows flows list` defaults to each workflow's default version (`--all-versions` for every version) and opens an interactive table in a terminal.
 - **CLI 2.37.0+**: `render workflows dev` runs durable flows with inline `ctx.step` and detached tasks, logs step start/retry/complete/fail events, and replays a flow after its process crashes. Adds `render workflows flows list --local`; `render workflows tasks list --local` no longer lists flows.
 - **CLI 2.38.0+**: adds `render workflows flows runs steps attempts list` and `show` to inspect inline step attempts and derived outcomes.
 - **CLI 2.42.0+**: `render workflows dev` runs flows using `ctx.sleep` and `ctx.invoke` (reporting `paused` status while sleeping or waiting on child tasks) and records completion order for concurrent TypeScript steps on replay.
+- **CLI 2.45.0+**: adds `render workflows signals send` to send a signal to a flow run.
 
 SDK 1.5.0 does not expose flow entry points, and CLI versions before 2.37.0 do not run durable flows locally. An SDK upgrade alone does not establish deployed backend availability.
 
@@ -32,10 +35,10 @@ Check Python and TypeScript independently. SDK 1.7.0+ uses Python `@app.flow` an
 | Deployed CLI flow & step inspection | Supported in CLI 2.35.0+ (`render workflows flows ...`); inline step attempts inspection in CLI 2.38.0+ (`... steps attempts list/show`) |
 | Flow → task invocation (`ctx.invoke`) | Handoff to a registered task on separate compute with flow suspension (SDK 1.14.0+); replay reuses the recorded child run and result. See [invocation and suspension](#flow-to-task-invocation-and-suspension). |
 | Durable sleep (`ctx.sleep`) | Suspend-and-resume timer from 5 seconds to 30 days per sleep (SDK 1.14.0+); releases compute while suspended and replays on wake. See [durable sleep](#durable-sleep). |
-| Signal waits | Verify an explicit signal API and backend support before use |
+| Signal waits (`ctx.wait_for_signal` / `ctx.waitForSignal`) | Suspend until a signal arrives on a named channel (Python SDK 1.16.0+, TypeScript SDK 1.17.0+). See [signals](#signals). |
 | Parallel durable calls | Supported in TypeScript SDK **1.14.0+** (`ctx.invoke`) and **1.15.0+** (`Promise.all` / `Promise.race` over `ctx.step`, `ctx.sleep`, `ctx.invoke`). **Not supported in Python** (one `ctx` call at a time; use a batch task via `await ctx.invoke(...)` for parallel `ctx.run` fan-out). |
 
-Verify signatures against the installed SDK and the current SDK reference before adapting these examples to an existing project. External signal waits are not supported; in Python (and on TypeScript SDK < 1.14.0 for `ctx.invoke` / < 1.15.0 for `ctx.step`), parallel durable calls (`asyncio.gather`, `asyncio.TaskGroup`, `create_task`, or `Promise.all` over `ctx.*`) are not supported—ordinary-task `ctx.run` concurrency does not establish parallel durable calls.
+Verify signatures against the installed SDK and the current SDK reference before adapting these examples to an existing project. In Python (and on TypeScript SDK < 1.14.0 for `ctx.invoke` / < 1.15.0 for `ctx.step`), parallel durable calls (`asyncio.gather`, `asyncio.TaskGroup`, `create_task`, or `Promise.all` over `ctx.*`) are not supported—ordinary-task `ctx.run` concurrency does not establish parallel durable calls.
 
 ```bash
 python -c 'import render; from render import FlowContext, Workflows; print(render.__version__, hasattr(Workflows, "flow"))'
@@ -64,9 +67,20 @@ Call `ctx.sleep` directly from the flow function (outside inline steps) and pres
 
 Replay reuses the recorded child run and result instead of starting a duplicate. Configure task retries on the registered task and retain idempotency for its external effects.
 
-Do not replace durable invocation with an unrecorded SDK client call (`start_task`/`startTask`) inside a flow or pass a registered task to `ctx.step`—neither suspends the flow or preserves a recorded child run across replay. Invocation and suspension do not imply support for external signals; in Python (and for portable Python + TypeScript flows), do not run parallel `ctx.invoke`—instead invoke a single batch task via `await ctx.invoke(...)` that fans out over `ctx.run`.
+Do not replace durable invocation with an unrecorded SDK client call (`start_task`/`startTask`) inside a flow or pass a registered task to `ctx.step`—neither suspends the flow or preserves a recorded child run across replay. In Python (and for portable Python + TypeScript flows), do not run parallel `ctx.invoke`—instead invoke a single batch task via `await ctx.invoke(...)` that fans out over `ctx.run`.
 
 For both capabilities, follow [recovery verification](durability.md#sleep-and-invocation-verification) before reporting live suspension or resumption as tested.
+
+## Signals
+
+`ctx.wait_for_signal` / `ctx.waitForSignal` pauses a flow until a signal is sent to the flow run on a named channel (for example, a human approval), and returns its JSON payload (`None` / `undefined` if sent without one). It follows the same suspend-and-replay pattern as [`ctx.invoke`](#flow-to-task-invocation-and-suspension), but has no deadline; in TypeScript, race it with `ctx.sleep` to time out.
+
+- **Python (SDK 1.16.0+)**: `await ctx.wait_for_signal(channel_name)`
+- **TypeScript (SDK 1.17.0+)**: `await ctx.waitForSignal<T>(channelName)`
+- **Payloads are limited to 250 KB** of JSON. Pass large data by reference (an object key or database ID), not in the signal.
+- A channel keeps its first signal: every wait on that channel, even one started after the signal was sent, returns the same payload. Use a distinct channel per event.
+
+Send with `render workflows signals send <flow-run-id> <channel> --payload='{"approved": true}'` (CLI 2.45.0+) or `POST /v1/flow-runs/{flowRunId}/signals/{channelName}` with body `{"payload": ...}`. The sender needs the flow run ID (`ctx.metadata.flow_run_id` / `ctx.metadata.flowRunId`).
 
 ## Adopt Flows from Task Orchestration
 
@@ -163,6 +177,7 @@ For an anonymous step, use `await ctx.step("stableName", () => value, { retry })
 | Step function | Sync `def` or `async def` (SDK 1.14.0+; sync-only in 1.7.0–1.13.0) | Sync or async |
 | Durable sleep | `await ctx.sleep(duration)` (`timedelta \| str`, 5s–30d, SDK 1.14.0+) | `await ctx.sleep(duration)` (`DurationString \| number \| Temporal.Duration`, 5s–30d, SDK 1.14.0+) |
 | Invoke a task | `await ctx.invoke(task, *args)` (positional args only, SDK 1.14.0+) | `await ctx.invoke(task, [args])` (SDK 1.14.0+) |
+| Wait for a signal | `await ctx.wait_for_signal(channel_name)` (payload or `None`, SDK 1.16.0+) | `await ctx.waitForSignal(channelName)` (payload or `undefined`, SDK 1.17.0+) |
 | Parallel `ctx` calls | Not supported (one `ctx` call at a time) | `Promise.all` / `Promise.race` over `ctx.invoke` (1.14.0+) and `ctx.step` / `ctx.sleep` / `ctx.invoke` (1.15.0+) |
 | Catch a failed step | `except StepError:` (`from render.workflows import StepError`, SDK 1.8.0+; fatal in SDK 1.7.0) | `catch (error)` with `error instanceof StepError` (`stepName`/`originalMessage` in SDK 1.10.0+) |
 | Suspension signal | `FlowSuspended` (`BaseException`, SDK 1.14.0+; let it propagate) | Runtime-managed |
@@ -216,7 +231,7 @@ A determinism error, a `WorkflowLimitError`, a context call from inside a step, 
 
 ## Current Limitations
 
-No nested flows (`flow` cannot invoke `flow`; `task` cannot run a `flow` through `ctx.run`—start flows with the SDK client, CLI, or API), no `ctx.step` inside a task (`TaskContext` only has `ctx.run`), and no nested `ctx.*` calls inside a step body. External signals/webhooks are not supported; do not invent context methods. In Python flows (and TypeScript SDK < 1.14.0 for `ctx.invoke` / < 1.15.0 for `ctx.step`), parallel `ctx.*` calls (`asyncio.gather`, `asyncio.TaskGroup`, `create_task`) are not supported—run one `ctx` call at a time or delegate fan-out to a batch task via `ctx.invoke`.
+No nested flows (`flow` cannot invoke `flow`; `task` cannot run a `flow` through `ctx.run`—start flows with the SDK client, CLI, or API), no `ctx.step` inside a task (`TaskContext` only has `ctx.run`), and no nested `ctx.*` calls inside a step body. Built-in webhook triggers are not supported; do not invent context methods. In Python flows (and TypeScript SDK < 1.14.0 for `ctx.invoke` / < 1.15.0 for `ctx.step`), parallel `ctx.*` calls (`asyncio.gather`, `asyncio.TaskGroup`, `create_task`) are not supported—run one `ctx` call at a time or delegate fan-out to a batch task via `ctx.invoke`.
 
 ## Start Flow Runs
 
@@ -310,6 +325,6 @@ Local dev replay does not replace deployed backend verification. Follow [recover
 
 ## API sources
 
-- [Render SDK releases](https://github.com/render-oss/sdk/releases) (flows introduced in `v1.7.0`, Python catchable `StepError` in `v1.8.0`, Python 3.11+ requirement in `v1.9.0`, TS structured `StepError` in `v1.10.0`, `ctx.sleep` & `ctx.invoke` plus breaking Python `async def` flows in `v1.14.0`, TS parallel `ctx.step` in `v1.15.0`)
-- [Render CLI releases](https://github.com/render-oss/cli/releases) (`flows` CLI in `v2.35.0`, default-version filtering & TUI in `v2.36.0`, local durable flows & `flows list --local` in `v2.37.0`, `steps attempts` in `v2.38.0`, local `ctx.sleep`/`ctx.invoke` & concurrent step replay in `v2.42.0`)
+- [Render SDK releases](https://github.com/render-oss/sdk/releases) (flows introduced in `v1.7.0`, Python catchable `StepError` in `v1.8.0`, Python 3.11+ requirement in `v1.9.0`, TS structured `StepError` in `v1.10.0`, `ctx.sleep` & `ctx.invoke` plus breaking Python `async def` flows in `v1.14.0`, TS parallel `ctx.step` in `v1.15.0`, Python `ctx.wait_for_signal` in `v1.16.0`, TS `ctx.waitForSignal` in `v1.17.0`)
+- [Render CLI releases](https://github.com/render-oss/cli/releases) (`flows` CLI in `v2.35.0`, default-version filtering & TUI in `v2.36.0`, local durable flows & `flows list --local` in `v2.37.0`, `steps attempts` in `v2.38.0`, local `ctx.sleep`/`ctx.invoke` & concurrent step replay in `v2.42.0`, `signals send` in `v2.45.0`)
 - Durable context source: [Python `durable_context.py`](https://github.com/render-oss/sdk/blob/main/python/render/workflows/durable_context.py) and [TypeScript `durable/context.ts`](https://github.com/render-oss/sdk/blob/main/typescript/src/workflows/durable/context.ts)

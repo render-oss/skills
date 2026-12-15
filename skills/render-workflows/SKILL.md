@@ -8,18 +8,19 @@ description: >-
   integrating the SDK into an existing project, running tasks with the local
   development server, authoring "type: workflow" in render.yaml, triggering
   runs from application code, and releasing workflows, adopting durable steps,
-  sleep, task invocation, and recovery/replay.
+  sleep, task invocation, signals, and recovery/replay.
 license: MIT
 compatibility: >-
   Requires Render SDK 1.x (Python SDK 1.9.0+ requires Python 3.11+) and Render
   CLI 2.12.0+ (2.16.0+ for create, 2.35.0+ for deployed flows, 2.37.0+ for
-  local flows, 2.42.0+ for local ctx.sleep/ctx.invoke). Durable flows require
-  SDK 1.7.0+ (1.14.0+ for ctx.sleep, ctx.invoke, and async Python flows; TS
-  1.15.0+ for parallel ctx.step). Blueprints support "type: workflow" (no
+  local flows, 2.42.0+ for local ctx.sleep/ctx.invoke, 2.45.0+ for sending
+  signals). Durable flows require SDK 1.7.0+ (1.14.0+ for ctx.sleep, ctx.invoke,
+  and async Python flows; TS 1.15.0+ for parallel ctx.step; Py 1.16.0+ / TS
+  1.17.0+ for signal waits). Blueprints support "type: workflow" (no
   service-level plan).
 metadata:
   author: Render
-  version: "2.4.1"
+  version: "2.5.0"
   category: workflows
 ---
 
@@ -41,8 +42,9 @@ Use Render SDK 1.x APIs (`render` for Python or `@renderinc/sdk` for TypeScript;
 | Inspect inline step retry attempts (`flows runs steps attempts list/show`) | `1.7.0` | `2.38.0` |
 | Durable sleep (`ctx.sleep`), task invocation (`ctx.invoke`), & `async def` Python flows (breaking) | `1.14.0` (Py & TS; Py requires `async def` flows & `await ctx.*`) | `2.42.0` (local `ctx.sleep` & `ctx.invoke`) |
 | Parallel `ctx.step` / `ctx.sleep` / `ctx.invoke` in TypeScript flows (`Promise.all` / `Promise.race`) | `1.15.0` (TS; `1.14.0` for parallel `ctx.invoke`; Python stays sequential) | `2.42.0` (local concurrent completion order) |
+| Signal waits (`ctx.wait_for_signal` / `ctx.waitForSignal`) & sending signals | `1.16.0` (Py) / `1.17.0` (TS) | `2.45.0` (`render workflows signals send`) |
 
-Render Workflows and its SDKs evolve quickly. Treat the installed SDK and CLI versions as authoritative for an existing project, and verify actual exports and signatures against the installed package before generating code. For new projects, install the latest 1.x SDK and current CLI.
+Render Workflows and its SDKs evolve quickly. Treat the installed SDK and CLI versions (or the versions the user states, even if the shell has others) as authoritative for an existing project, and verify actual exports and signatures against the installed package before generating code. For new projects, install the latest 1.x SDK and current CLI.
 
 ## First-Time Onboarding Fast Path
 
@@ -59,7 +61,7 @@ When the user gives an open-ended getting-started prompt — such as *"Read http
 | Concept | What it is | Lives where |
 | --- | --- | --- |
 | **Workflow** | The deployed Render service (one repo can back multiple workflow services via `rootDir` or start commands, each with its own registered flows and tasks) | `render.yaml` / Render Dashboard |
-| **Flow** (`@app.flow` / `flow()`) | Durable orchestrator: coordinates checkpointed steps, supports timed waits (`ctx.sleep`) and task handoff (`ctx.invoke`), and replays from recorded step results after infrastructure interruptions (at-least-once semantics; external writes still need idempotency) | Registered in your workflow service |
+| **Flow** (`@app.flow` / `flow()`) | Durable orchestrator: coordinates checkpointed steps, supports timed waits (`ctx.sleep`), task handoff (`ctx.invoke`), and signal waits (`ctx.wait_for_signal` / `ctx.waitForSignal`), and replays from recorded step results after infrastructure interruptions (at-least-once semantics; external writes still need idempotency) | Registered in your workflow service |
 | **Step** (`ctx.step`) | One checkpointed unit of work inside a flow; runs a plain function inline in the flow's process (`ctx.step` defaults to 0 retries and flows have no retry policy; an OOM inside an inline step terminates the flow) | Called inside a flow |
 | **Task** (`@app.task` / `task()`) | Isolated compute job with its own container, compute `plan`, and retry policy (up to 3 retries by default); stateless (no replay) | Registered in your workflow service; triggered directly, fanned out with `ctx.run`, or called from a flow via `ctx.invoke` |
 
@@ -67,7 +69,7 @@ When the user gives an open-ended getting-started prompt — such as *"Read http
 
 Choose the primitive from the shape of the work before writing code—do not quiz the user with an abstract *"do you want a task or a flow?"* question.
 
-- **Default to a Flow (`flow()` / `@app.flow`) with `ctx.step`** for multi-step processes—such as AI agents, onboarding pipelines, ETL, or timed waits (`ctx.sleep`)—where you want checkpointed progress, explicit per-step retries (`ctx.step` defaults to 0 retries; flows have no retry policy), or catchable `StepError` fallbacks. External signals/webhooks are not yet live.
+- **Default to a Flow (`flow()` / `@app.flow`) with `ctx.step`** for multi-step processes—such as AI agents, onboarding pipelines, ETL, or timed waits (`ctx.sleep`)—where you want checkpointed progress, explicit per-step retries (`ctx.step` defaults to 0 retries; flows have no retry policy), or catchable `StepError` fallbacks. Flows can also wait for an external signal, such as a human approval. Built-in webhook triggers are not yet live.
 - **Use a Task (`task()` / `@app.task`, retrying up to 3 times by default)** when:
   - the job is a **single standalone unit of work** (send an email, handle a webhook, render a PDF) that does not need mid-run checkpointing,
   - you need **parallel fan-out across separate compute** (`Promise.all` / `asyncio.gather` over `ctx.run` in a Task, or parallel `ctx.invoke` in TypeScript SDK 1.14.0+; inline `ctx.step` runs in the flow's single process, and Python flows run one `ctx` call at a time), or
@@ -223,7 +225,7 @@ Workflows do not currently provide native scheduled triggers. Use a Render cron 
 
 ## Flows
 
-Read [references/flows.md](references/flows.md) before defining a flow or adopting flows from task orchestration. It covers examples, execution rules, durable sleep (`ctx.sleep`), flow-to-task invocation (`ctx.invoke`), retries, idempotency, clients, and CLI inspection.
+Read [references/flows.md](references/flows.md) before defining a flow or adopting flows from task orchestration. It covers examples, execution rules, durable sleep (`ctx.sleep`), flow-to-task invocation (`ctx.invoke`), signals, retries, idempotency, clients, and CLI inspection.
 
 For replay errors or recovery testing, read [references/durability.md](references/durability.md). Report helper tests, SDK replay fixtures, and deployed recovery as separate checks.
 

@@ -32,6 +32,8 @@ Current source locations:
 | `1.14.0` (Py) | Adds `await ctx.sleep(duration)` (5s–30d), `await ctx.invoke(task, *args)`, `async def` step functions, and `FlowSuspended`; **Breaking**: `@app.flow` requires `async def` flows and `await` on every `ctx` call (sync `def` flows raise `ValueError`) |
 | `1.14.0` (TS) | Adds `ctx.sleep(duration)` (5s–30d) and `ctx.invoke(task, [args])` (supports starting multiple invokes before awaiting for parallel execution) |
 | `1.15.0` (TS) | Enables parallel `ctx.step`, `Promise.all`, and `Promise.race` over `ctx.step`, `ctx.sleep`, and `ctx.invoke` inside flows (replayed in completion order) |
+| `1.16.0` (Py) | Adds `await ctx.wait_for_signal(channel_name)` |
+| `1.17.0` (TS) | Adds `ctx.waitForSignal(channelName)` |
 
 ## Upgrade Legacy Task Calls
 
