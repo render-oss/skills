@@ -15,7 +15,7 @@ A shared filesystem (SFS) provides persistent storage mounted across multiple sa
 - **Idempotent creation:** Creating an SFS that already exists returns it unchanged (fails if it is in a different region). Mounting an unknown name on `sandboxes.create` auto-creates it.
 - **Current public alpha constraints:**
   - Mount **only at sandbox creation** (cannot attach to an already-running sandbox).
-  - **Up to 4 SFS per sandbox** (the API rejects more), each mounted once, at mount paths that do not overlap (any number of sandboxes can mount the same SFS). Render CLI 2.42.0 takes one `--shared-filesystem`, so mount several with the SDK.
+  - **Up to 4 SFS per sandbox** (the API rejects more), each mounted once, at mount paths that do not overlap (any number of sandboxes can mount the same SFS). Render CLI 2.44.0+ accepts `--shared-filesystem` more than once; earlier versions accept the flag more than once but mount only the last one.
   - **Oregon region only** and **sandboxes only** (other Render service types cannot mount an SFS).
   - **No delete API yet** — an SFS cannot currently be deleted.
   - **Mount shadowing:** Mounting over an existing local directory shows SFS contents while preserving hidden local files underneath (snapshots include hidden local files, not SFS contents).

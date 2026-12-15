@@ -8,7 +8,7 @@ compatibility: >-
   installed version before generating code or commands.
 metadata:
   author: Render
-  version: "1.4.1"
+  version: "1.4.2"
   category: sandboxes
 ---
 
@@ -51,7 +51,7 @@ Treat the installed client as authoritative; check this table before using newer
 | `render sandboxes list` TUI (use `--output json`/`text` in scripts) | — | — | `2.37.0+` |
 | Manual `suspend()`, TS `exec().result()` | `1.11.0+` | `1.11.0+` | `2.39.0+` |
 | Exposed public ports (`ports` / `expose_ports` / `--expose-ports`) | `1.12.0+` | `1.12.0+` | `2.40.0+` |
-| Shared filesystems (public alpha) | `1.13.0+` | `1.13.0+` | `2.40.0+` to list or mount, `2.41.0+` for standalone creation |
+| Shared filesystems (public alpha) | `1.13.0+` | `1.13.0+` | `2.40.0+` to list or mount, `2.41.0+` for standalone creation, `2.44.0+` to mount several (repeat `--shared-filesystem`) |
 | CLI `--idle-timeout` min `60s`, SDK `100ms` initial wait polling | `1.13.0` | `1.13.0+` (`1.14.0`) | `2.41.0+` (`2.42.0`) |
 
 ## Creation checklist
