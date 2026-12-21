@@ -8,6 +8,9 @@ description: >-
   between a private service and a background worker.
   Trigger terms: private service, pserv, internal service, internal API,
   microservice, gRPC, not public, private network service.
+  Don't use for public web apps (use render-web-services), queue consumers
+  with no inbound traffic (use render-background-workers), or DNS and
+  connectivity debugging between services (use render-networking).
 license: MIT
 compatibility: Render private services (paid plans)
 metadata:

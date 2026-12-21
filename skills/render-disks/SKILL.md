@@ -8,6 +8,8 @@ description: >-
   or use zero-downtime deploys.
   Trigger terms: persistent disk, disk, storage, mount path, sizeGB, SSD,
   file uploads, snapshots, disk restore, ephemeral filesystem.
+  Don't use for Render Postgres or Key Value storage (use render-postgres or
+  render-keyvalue) or for object storage such as S3.
 license: MIT
 compatibility: Render paid web services, private services, and background workers
 metadata:

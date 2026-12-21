@@ -8,6 +8,9 @@ description: >-
   firing.
   Trigger terms: cron job, scheduled task, periodic job, cron expression,
   schedule, run every, timer, Heroku Scheduler migration.
+  Don't use for always-on queue consumers (use render-background-workers),
+  durable multi-step or on-demand jobs (use render-workflows), or crontab
+  setup on non-Render machines.
 license: MIT
 compatibility: Render cron job services
 metadata:

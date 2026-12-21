@@ -1,6 +1,13 @@
 ---
 name: render-deploy
-description: Deploys applications to Render by analyzing codebases, authoring Blueprints, reviewing infrastructure plans, and applying authorized changes through MCP or CLI. Use when the user wants to deploy, host, publish, or set up an application on Render, or plan and approve an existing Blueprint's changes.
+description: >-
+  Deploys applications to Render by analyzing codebases, authoring Blueprints,
+  reviewing infrastructure plans, and applying authorized changes through MCP
+  or CLI. Use when the user wants to deploy, host, publish, or set up an
+  application on Render, or plan and approve an existing Blueprint's changes.
+  Don't use for diagnosing a failed deploy (use render-debug), editing a
+  render.yaml without deploying (use render-blueprints), Heroku migrations
+  (use render-migrate-from-heroku), or deploying to other clouds.
 license: MIT
 compatibility: Blueprint deployments require a pushed Git repository. MCP Blueprint tools or a CLI exposing render ea blueprints are required for programmatic deployment; Dashboard is a fallback. Direct image-backed deployments can use the CLI without a Git repository.
 metadata:

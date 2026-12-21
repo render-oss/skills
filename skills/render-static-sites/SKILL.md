@@ -9,6 +9,9 @@ description: >-
   their frontend.
   Trigger terms: static site, CDN, SPA, single-page app, React deploy,
   Vue deploy, Hugo, Gatsby, Docusaurus, Jekyll, staticPublishPath.
+  Don't use for server-rendered apps or APIs that need a running process (use
+  render-web-services) or for custom domain and TLS setup (use
+  render-domains).
 license: MIT
 compatibility: Render static sites (free tier available)
 metadata:

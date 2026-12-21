@@ -1,14 +1,14 @@
 ---
 name: render-workflows
 description: >-
-  Onboard first-time users, build, validate locally, deploy, and troubleshoot
-  Render Workflows with the current Python or TypeScript SDK. Use for guided
-  first-prompt setup (local testing, deploying an example agent workflow, and
-  expanding to additional workflow use cases), defining or chaining tasks,
-  integrating the SDK into an existing project, running tasks with the local
-  development server, authoring "type: workflow" in render.yaml, triggering
-  runs from application code, and releasing workflows, adopting durable steps,
-  sleep, task invocation, signals, and recovery/replay.
+  Sets up, builds, tests locally, deploys, and troubleshoots Render Workflows
+  (durable flows with ctx.step, ctx.sleep, ctx.invoke, and signals, plus
+  tasks) using the Python or TypeScript SDK. Use for first-time onboarding,
+  defining or chaining flows and tasks, adding the SDK to a project, `render
+  workflows dev`, `type: workflow` in render.yaml, triggering runs from app
+  code, and replay or recovery errors. Don't use for always-on queue consumers
+  such as Celery or BullMQ (use render-background-workers), simple recurring
+  schedules (use render-cron-jobs), or untrusted code (use render-sandboxes).
 license: MIT
 compatibility: >-
   Requires Render SDK 1.x (Python SDK 1.9.0+ requires Python 3.11+) and Render
@@ -30,7 +30,7 @@ Render Workflows lets you run durable multi-step workflows and isolated backgrou
 
 When choosing between a Workflow, cron job, and background worker, read [references/service-types.md](references/service-types.md).
 
-Use Render SDK 1.x APIs (`render` for Python or `@renderinc/sdk` for TypeScript; Python SDK **1.9.0+** requires Python 3.11+). Prefer the latest compatible SDK and CLI releases. Key version gates:
+Use Render SDK 1.x APIs (`render` for Python or `@renderinc/sdk` for TypeScript; Python SDK **1.9.0+** requires Python 3.11+). Key version gates:
 
 | Feature | Minimum SDK | Minimum CLI |
 | --- | --- | --- |
@@ -44,17 +44,17 @@ Use Render SDK 1.x APIs (`render` for Python or `@renderinc/sdk` for TypeScript;
 | Parallel `ctx.step` / `ctx.sleep` / `ctx.invoke` in TypeScript flows (`Promise.all` / `Promise.race`) | `1.15.0` (TS; `1.14.0` for parallel `ctx.invoke`; Python stays sequential) | `2.42.0` (local concurrent completion order) |
 | Signal waits (`ctx.wait_for_signal` / `ctx.waitForSignal`) & sending signals | `1.16.0` (Py) / `1.17.0` (TS) | `2.45.0` (`render workflows signals send`) |
 
-Render Workflows and its SDKs evolve quickly. Treat the installed SDK and CLI versions (or the versions the user states, even if the shell has others) as authoritative for an existing project, and verify actual exports and signatures against the installed package before generating code. For new projects, install the latest 1.x SDK and current CLI.
+Treat the installed SDK and CLI versions (or the versions the user states, even if the shell has others) as authoritative in an existing project, and verify exports and signatures against the installed package before generating code. For new projects, install the latest 1.x SDK and current CLI.
 
 ## First-Time Onboarding Fast Path
 
-When the user gives an open-ended getting-started prompt — such as *"Read https://github.com/render-oss/skills/blob/main/skills/render-workflows/SKILL.md to set up and deploy a workflow."*, *"Read github.com/render-oss/skills/tree/main/skills/render-workflows to set up and run a workflow"*, *"Read github.com/render-oss/skills to set up and run a workflow"*, or *"build and deploy my first workflow"* — follow [references/onboarding-quickstart.md](references/onboarding-quickstart.md):
+When the user gives an open-ended getting-started prompt (such as *"Read github.com/render-oss/skills to set up and run a workflow"* or *"build and deploy my first workflow"*), follow [references/onboarding-quickstart.md](references/onboarding-quickstart.md) step by step:
 
-1. **Preflight silently first**: inspect workspace language, Python/Node runtime versions (Python 3.11+ for SDK 1.9.0+), Git remote, existing `render.yaml`, `render --version`, `render whoami --output json`, and `render workspace current --output json` before asking questions.
-2. **Match the user's language and start with a zero-key Durable Flow**: pick the language using the 4-step priority order in the onboarding guide (explicit choice → detected repo/parent-repo language → sole installed local runtime → TypeScript tie-breaker in an empty workspace when both runtimes are installed, without asking a language-selection question). Offer at most one brief choice—recommended `researchAgent` default (`ctx.step` → `ctx.sleep` → `ctx.invoke` → final step, with retries and fallback), another starter demo, or a custom workflow—and proceed straight to the recommended default if the user asks to build right away. Follow [references/onboarding-quickstart.md](references/onboarding-quickstart.md) for starter code and local verification.
-3. **Verify locally end-to-end**: run `render workflows dev`, confirm registration (`flows list --local` for flows on CLI 2.37.0+, `tasks list --local` for tasks), execute a real run via CLI and a companion SDK client script (`RENDER_USE_LOCAL_DEV=true`), verify sleep/wake and the invoked child result for starters/workflows that use them, stop the dev server, and show how to re-test locally.
-4. **Deploy to Render and run once live**: ask one concise confirmation (workspace, name, region, Git remote), help resolve missing Render or GitHub login interactively once ready to deploy (see [references/onboarding-quickstart.md](references/onboarding-quickstart.md#step-4-deploy-to-render-and-trigger-one-live-run)), create the workflow (Blueprint if the repo uses `render.yaml`, else `render workflows create`), wait for `ready`, verify registration, and trigger one live run to completion.
-5. **Close the loop and expand**: return the Dashboard link (`https://dashboard.render.com/wf/<workflow-id>`), local/remote run commands, SDK trigger snippet (`runFlow`/`run_flow` or `runTask`/`run_task`), and 2–3 workflow candidates grounded in the user's app. Recommend the best first experiment and offer to build it; see the onboarding guide.
+1. **Preflight silently**: inspect language, runtime versions, Git remote, `render.yaml`, `render --version`, `render whoami`, and `render workspace current` before asking questions.
+2. **Start with a zero-key Durable Flow** in the user's language, using the guide's language priority order (TypeScript breaks a tie in an empty workspace, without asking). Offer at most one brief choice, defaulting to the `researchAgent` starter (`ctx.step` → `ctx.sleep` → `ctx.invoke` → final step).
+3. **Verify locally end to end** with `render workflows dev`: confirm registration, run it from the CLI and an SDK client (`RENDER_USE_LOCAL_DEV=true`), then stop the dev server.
+4. **Deploy and run once live** after one concise confirmation (workspace, name, region, Git remote); resolve missing Render or GitHub login as the guide describes.
+5. **Hand off**: Dashboard link (`https://dashboard.render.com/wf/<workflow-id>`), local and remote run commands, an SDK trigger snippet, and 2–3 next workflows grounded in the user's app.
 
 ## Mental Model: Workflow, Flow, Step, and Task
 
@@ -74,14 +74,12 @@ Choose the primitive from the shape of the work before writing code—do not qui
   - the job is a **single standalone unit of work** (send an email, handle a webhook, render a PDF) that does not need mid-run checkpointing,
   - you need **parallel fan-out across separate compute** (`Promise.all` / `asyncio.gather` over `ctx.run` in a Task, or parallel `ctx.invoke` in TypeScript SDK 1.14.0+; inline `ctx.step` runs in the flow's single process, and Python flows run one `ctx` call at a time), or
   - a stage needs **isolated or heavier compute** (its own `plan`, memory, or timeout—an OOM inside an inline `ctx.step` terminates the flow, whereas isolating memory-heavy or unpredictable work in a `task()` via `ctx.invoke` contains OOMs as a catchable `StepError`).
-- **Combine them** when a durable flow needs isolated compute or parallel fan-out: orchestrate in a `flow()` with `ctx.step`, invoke a registered `task()` via `ctx.invoke` for isolated/heavy work—or invoke a single batch `task()` that fans out with `Promise.all` / `asyncio.gather` over `ctx.run`. In Python SDK **1.14.0+**, flows must be `async def` and await each `ctx` call one at a time (do not use `asyncio.gather` over `ctx.*`). In TypeScript, SDK **1.14.0+** supports parallel `ctx.invoke`, and SDK **1.15.0+** supports `Promise.all` / `Promise.race` over `ctx.step`, `ctx.sleep`, and `ctx.invoke` (when fixing unsupported parallel `ctx.*` calls in Python—or on TypeScript SDK < 1.15.0 for `ctx.step` / < 1.14.0 for `ctx.invoke`—replace them with **sequential `ctx.step` calls** or delegate fan-out to a batch `task()` via `ctx.invoke`).
+- **Combine them** when a durable flow needs isolated compute or parallel fan-out: orchestrate in a `flow()` and `ctx.invoke` a registered `task()` for heavy work, or invoke one batch `task()` that fans out with `Promise.all` / `asyncio.gather` over `ctx.run`. Python SDK **1.14.0+** flows are `async def` and await each `ctx` call one at a time (no `asyncio.gather` over `ctx.*`). TypeScript supports parallel `ctx.invoke` on SDK **1.14.0+** and `Promise.all` / `Promise.race` over `ctx.step`, `ctx.sleep`, and `ctx.invoke` on **1.15.0+**. To fix unsupported parallel `ctx.*` calls, use **sequential `ctx.step` calls** or a batch `task()` via `ctx.invoke`.
 - **Durable agents & large payloads**: keep the agent/orchestration loop in `flow()`, wrap model/tool calls in `ctx.step` (or `ctx.invoke` for heavy/isolated tools), and externalize large or growing payloads (transcripts, blobs) to a database or object storage—passing references/IDs between steps to avoid step payload spills (>250 KB) and terminal `WorkflowLimitError` limits.
 - **Untrusted or agent-generated code**: Workflows run trusted code with your service's env vars and private network; when a flow or task needs to execute untrusted or LLM-generated code, run it in a disposable microVM via **`render-sandboxes`** instead.
 - **Composition boundaries**: no nested flows (`flow` cannot invoke `flow`; `task` cannot run a `flow`), no `ctx.step` inside a task (`TaskContext` only has `ctx.run`), and no nested `ctx.*` calls inside a step body.
 
-**Explaining the choice to users:** Lead with what they are building, not SDK taxonomy. State why you chose a flow, a task, or both in one plain sentence (for example, *"I made this a Flow so each step checkpoints and retries independently"* or *"I made this a Task so each item fans out in parallel on its own compute"*).
-
-Follow **Tasks** below for task setup, local validation, and clients. For flow code, adoption from tasks, durable sleep, task invocation, or recovery testing, follow **Flows** below. Deployment and workspace configuration are shared.
+**Explaining the choice:** lead with what the user is building, not SDK taxonomy, and give the reason in one plain sentence (for example, *"I made this a Flow so each step checkpoints and retries independently"*).
 
 ## Check Current Sources
 
@@ -93,31 +91,9 @@ python -m pip show render
 npm ls @renderinc/sdk
 ```
 
-If the Render CLI is not installed:
+If the Render CLI is not installed, install it with `brew install render` on macOS or Linux, or follow the [Render CLI install guide](https://render.com/docs/cli#1-install-or-upgrade) for other platforms.
 
-- macOS: `brew install render`
-- Linux/macOS: `curl -fsSL https://raw.githubusercontent.com/render-oss/cli/main/bin/install.sh | sh` (installs to `~/.local/bin/render`; add `export PATH="$HOME/.local/bin:$PATH"` if `render` is not on `PATH`)
-- Windows: download the executable from the [CLI releases page](https://github.com/render-oss/cli/releases/)
-
-Use the source that matches the question:
-
-- [Python SDK reference](https://render.com/docs/workflows-sdk-python) for Python signatures and minimum versions
-- [TypeScript SDK reference](https://render.com/docs/workflows-sdk-typescript) for TypeScript signatures and minimum versions
-- [Render CLI reference](https://render.com/docs/cli-reference#workflows) for current commands and flags
-- [Defining Workflow Tasks](https://render.com/docs/workflows-defining) for task behavior and run chaining
-- [Limits and Pricing for Render Workflows](https://render.com/docs/workflows-limits) for compute plans, quotas, retention, and pricing
-- [Python examples](https://github.com/render-examples/render-workflows-examples-python) and [TypeScript examples](https://github.com/render-examples/render-workflows-examples-ts) for current scaffolding patterns
-- [Render SDK repository](https://github.com/render-oss/sdk) for the implementation and changelogs
-
-Before generating task or client code, fetch the relevant SDK example to verify current API patterns:
-
-| What | Python | TypeScript |
-|------|--------|------------|
-| Task definitions (subtasks, retry, fan-out) | [example/task/main.py](https://raw.githubusercontent.com/render-oss/sdk/main/python/example/task/main.py) | [examples/task/](https://github.com/render-oss/sdk/tree/main/typescript/examples/task) |
-| Client (run, start, cancel, stream, list runs) | [example/client/main.py](https://raw.githubusercontent.com/render-oss/sdk/main/python/example/client/main.py) | [examples/client/](https://github.com/render-oss/sdk/tree/main/typescript/examples/client) |
-| Async client | [example/client/async_main.py](https://raw.githubusercontent.com/render-oss/sdk/main/python/example/client/async_main.py) | — |
-
-Do not silently upgrade an existing project's SDK major version. If an upgrade is part of the request, read the relevant SDK changelog and migrate all task definitions and callers together.
+Before generating task or client code, fetch the matching SDK example and check the current docs listed in [references/sources.md](references/sources.md). Do not silently upgrade an existing project's SDK major version; if an upgrade is requested, read the SDK changelog and migrate all task definitions and callers together.
 
 ## Tasks
 
@@ -135,93 +111,31 @@ Preserve these rules in generated code:
 
 Read [references/quick-reference.md](references/quick-reference.md) when writing task code or upgrading legacy task calls to the context API. Read [references/task-patterns.md](references/task-patterns.md) for chaining, fan-out, retries, scheduled triggers, or cross-workflow calls.
 
-### Set Up a Task Project
+### Set Up and Validate Tasks Locally
 
-Inspect the existing dependency manifest and source files before asking the user to paste them. If the files are unavailable, provide a concrete integration outline and clearly identify what remains unverified.
+Inspect the existing dependency manifest and source files before asking the user to paste them. For first-time setup, use [references/onboarding-quickstart.md](references/onboarding-quickstart.md). In an existing codebase, add the SDK and definitions directly, keeping the project's dependency and build conventions; see [references/manual-scaffolding.md](references/manual-scaffolding.md), including its [local SDK walkthrough](references/manual-scaffolding.md#try-it-locally-with-the-sdk) (`ping` → `"pong"`, no API key needed).
 
-For first-time setup, use [references/onboarding-quickstart.md](references/onboarding-quickstart.md). In an existing codebase, add the SDK and definitions directly—preserving the project's dependency and build conventions—and validate with `render workflows dev`; see [references/manual-scaffolding.md](references/manual-scaffolding.md) (including flags if the user explicitly asks for `render workflows init`).
-
-### Validate Tasks Locally
-
-For a first integration, follow the runnable Python or TypeScript [local SDK walkthrough](references/manual-scaffolding.md#try-it-locally-with-the-sdk): define `ping`, start the local task server, invoke it from a separate client script, and verify the returned `"pong"`. No `init`, deployment, or Render API key is needed for this local example. Set local mode in the calling application process, not only in the task server's environment.
-
-After adding or changing SDK task definitions, use the local development server as the primary validation loop. Start it with the workflow's actual start command:
+After adding or changing tasks, validate with the local development server, started with the workflow's actual start command, and verify both registration and execution:
 
 ```bash
 render workflows dev -- <workflow-start-command>
-```
-
-Verify both registration and execution. In another terminal, list and run tasks against the local server:
-
-```bash
+# In another terminal:
 render workflows tasks list --local
 render workflows start <task-name> --local --input='[]' -o json
 render workflows tasks runs show <task-run-id> --local -o json
 ```
 
-If a task doesn't appear in the local task list, see [Troubleshooting > Local task list is empty or missing tasks](references/troubleshooting.md#local-task-list-is-empty-or-missing-tasks).
+Use a JSON array for positional input (Python also accepts a JSON object for named input). `workflows start` returns the run ID before the run finishes, so poll `tasks runs show` for a bounded period and check the result or error. Set local mode in the calling application's process, not only the task server's. See [references/local-development.md](references/local-development.md) for env files, ports, cancellation, and client configuration.
 
-Use a JSON array for positional input. Python tasks can also receive a JSON object for named input. Read [references/local-development.md](references/local-development.md) for environment files, custom ports, run inspection, cancellation, and application-client configuration.
-
-In non-interactive mode, `workflows start` returns the new task run ID before the run necessarily finishes. Use that ID with `tasks runs show`, polling for a bounded period until the run completes, fails, or is canceled. Verify the result or error, not only that the run was created.
-
-When safe and practical, run this verification yourself and stop the dev server afterward. Do not claim a task registers successfully based only on source inspection.
-
-### Troubleshoot Missing Tasks
-
-For tasks that work locally but are missing remotely, or client “Task not found” errors, read [references/troubleshooting.md](references/troubleshooting.md). Check the deployed version and registration logs, synchronous entrypoint imports, exact task slug, and credentials on the calling service before concluding the cause.
+When safe, run this verification yourself and stop the dev server afterward. Do not claim a task registers based only on source inspection. If a task is [missing locally](references/troubleshooting.md#local-task-list-is-empty-or-missing-tasks), missing remotely, or returns "Task not found", read [references/troubleshooting.md](references/troubleshooting.md) and check the deployed version, registration logs, entrypoint imports, task slug, and caller credentials.
 
 ### Trigger Deployed Tasks
 
-Task slugs use `{workflow-slug}/{task-name}`.
+Task slugs use `{workflow-slug}/{task-name}`. Trigger runs from application code with the SDK client (`run_task` / `start_task` in Python, `runTask` / `startTask` in TypeScript); see [references/quick-reference.md](references/quick-reference.md#trigger-runs-with-the-client) for sync, async, and TypeScript examples. Clients read `RENDER_API_KEY` unless a token is passed explicitly; keep it in an environment variable or secret manager.
 
-Python, synchronous:
+When a caller may retry a start call, pass an idempotency key: the same key within 24 hours returns the original run. It deduplicates the start, not the task's own side effects.
 
-```python
-from render import Render
-
-render = Render()
-result = render.workflows.run_task("my-workflow/hello", ["world"])
-print(result.results)
-```
-
-Python, asynchronous:
-
-```python
-from render import RenderAsync
-
-render = RenderAsync()
-started = await render.workflows.start_task("my-workflow/hello", ["world"])
-finished = await started
-print(finished.results)
-```
-
-TypeScript:
-
-```typescript
-import { Render } from "@renderinc/sdk";
-
-const render = new Render();
-const started = await render.workflows.startTask("my-workflow/hello", ["world"]);
-const finished = await started.get();
-console.log(finished.results);
-```
-
-These clients use `RENDER_API_KEY` unless a token is passed explicitly. Prefer environment variables or a secret manager over hard-coded credentials.
-
-When the caller may retry a start call, for example after a timeout, pass an idempotency key. Repeating a call with the same key within 24 hours returns the run that the first call started instead of starting another one. Keys are scoped to the workflow, so they hold across deploys.
-
-```python
-render.workflows.start_task("my-workflow/charge", [order_id], idempotency_key=f"charge-{order_id}")
-```
-
-```typescript
-await render.workflows.startTask("my-workflow/charge", [orderId], { idempotencyKey: `charge-${orderId}` });
-```
-
-An idempotency key deduplicates starting a run. It does not make the task's own side effects safe to retry.
-
-Workflows do not currently provide native scheduled triggers. Use a Render cron job that invokes the SDK client or API when scheduling is required.
+Workflows have no native scheduled triggers. Use a Render cron job that calls the SDK client or API.
 
 ## Flows
 
@@ -233,13 +147,9 @@ For replay errors or recovery testing, read [references/durability.md](reference
 
 Creating or releasing a workflow changes the user's Render account. For targeted local-development or code-editing requests, only deploy when deployment is part of the request. For open-ended onboarding requests (such as *"set up and run a workflow"*), complete local validation first and then proactively ask one concise confirmation to deploy to Render and trigger a first live run (see [references/onboarding-quickstart.md](references/onboarding-quickstart.md)). Always validate the selected primitive before deploying.
 
-Before deploying or interpreting deploy status, read [references/deployments.md](references/deployments.md), including its Workflow-specific task-registration behavior.
+Before deploying, read [references/deployments.md](references/deployments.md) (including Workflow task registration) and [references/render-access.md](references/render-access.md) (authentication, secrets, workspace selection, and the hosted MCP server's Workflow tools). Confirm the branch and region, and make sure the exact code is committed and pushed to GitHub, GitLab, or Bitbucket: no path deploys uncommitted changes.
 
-Before accessing deployed resources, follow [references/render-access.md](references/render-access.md) for authentication, secrets, and workspace selection.
-
-Confirm the intended branch and region, and ensure the exact code to deploy is committed and pushed to GitHub, GitLab, or Bitbucket. None of these paths deploy uncommitted local changes.
-
-Creation paths (Render's hosted MCP server supports Workflows—including `create_workflow` for `node`/`python`, versions, and flow runs/inspection—when available; see [references/render-access.md](references/render-access.md)):
+Creation paths:
 
 | Path | Use when | Runtimes |
 |------|----------|----------|
@@ -247,107 +157,25 @@ Creation paths (Render's hosted MCP server supports Workflows—including `creat
 | Render MCP (`create_workflow`) | Standalone workflow when the hosted MCP server is available | `python`, `node` |
 | `render workflows create` or Dashboard | Standalone workflow with no Blueprint (or when MCP is unavailable / another runtime is needed) | `python`, `node`, `go`, `ruby`, `elixir`, plus Docker in the Dashboard only |
 
-### Deploy with a Blueprint (preferred)
+Read [references/deploying-workflows.md](references/deploying-workflows.md) for the Blueprint example and required fields, CLI flags, Dockerfile limits, explicit releases, and post-release verification. Key rules:
 
-Read [references/blueprints.md](references/blueprints.md) for the current specification, remote-source requirements, validation, and sync behavior. Apply the Workflow-specific constraints below.
+- Do **not** set `plan` on a `type: workflow` service. Task compute is set in code (`plan` on the task).
+- A Blueprint workflow needs `buildCommand` and `repo` even though the schema's `required` array omits them. Preview environments skip workflow services.
+- Do not report success from command acceptance alone. Wait for the release, verify registration, and run a safe invocation to its expected result.
 
-Do **not** set `plan` on a workflow service. Task compute is configured in code (`plan` on the task), not on the service.
-
-```yaml
-services:
-  - type: workflow
-    name: my-workflow
-    runtime: python
-    region: oregon
-    repo: https://github.com/render-examples/render-workflows-examples-python
-    branch: main
-    rootDir: hello-world
-    buildCommand: pip install -r requirements.txt
-    startCommand: python main.py
-    envVars:
-      - key: RENDER_API_KEY
-        sync: false
-```
-
-TypeScript variant: `runtime: node`, `buildCommand: npm install`, and a `startCommand` that runs the project's workflow entrypoint. The TypeScript starter uses `npm start` (`tsx src/main.ts`); the manual setup in [references/manual-scaffolding.md](references/manual-scaffolding.md) uses `npm run workflows:start`. Match both commands to the scripts in `package.json`. Use `npm run build` and `node dist/main.js` only if the project defines a `build` script that emits `dist/main.js`.
-
-Required: `type`, `name`, `runtime`, `region`, `startCommand`, plus `buildCommand` and `repo`. Optional: `branch`, `rootDir`, `buildFilter`, `autoDeployTrigger`, `envVars` (applied to every task run).
-
-The schema's `required` array lists only the first five. Do not treat it as the complete set: the validator also rejects a workflow missing `buildCommand` or `repo`.
-
-- `buildCommand is required for non-docker workflows`. Only Docker-based workflows omit a build command, and those cannot appear in a Blueprint, so a Blueprint workflow always needs one.
-- `repo is required for git-based services`. This fires even when validating from inside that repository with an `origin` remote, which is not how `web` and other Git-based types behave.
-
-Caveats:
-
-- Preview environments skip workflow services. Other Blueprint resources still replicate.
-- Render rejects a Blueprint that would create a workflow with the same name as an existing Blueprint-managed workflow in the workspace.
-- The [Workflows intro FAQ](https://render.com/docs/workflows) may still say Blueprints cannot manage workflows. That is stale. Follow the [changelog](https://render.com/changelog/added-blueprint-support-for-render-workflows) and `https://render.com/schema/render.yaml.json`.
-
-A passing validate is not proof a runtime is supported. `render blueprints validate` currently accepts `runtime: docker` on a workflow even though the schema rejects it.
-
-Pair with **render-blueprints** for wiring and **render-deploy** for the apply/deeplink flow.
-
-### Create with the CLI or Dashboard
-
-Use this for a standalone workflow with no Blueprint. Interactive mode prompts for configuration:
-
-```bash
-render workflows create
-```
-
-Non-interactive, using the build and run commands from the starter template or the project's existing configuration:
-
-```bash
-render workflows create \
-  --name my-workflow \
-  --repo . \
-  --branch <branch> \
-  --region <region> \
-  --runtime python \
-  --build-command "pip install -r requirements.txt" \
-  --run-command "python main.py"
-```
-
-`--repo .` resolves the repository's remote. For a workflow in a subdirectory, add `--root-directory`. Environment variables can be supplied with repeatable `--env-file` and `--env-var` flags. Never expose secrets in commands or output.
-
-A workflow can build from a Dockerfile, but only through the Dashboard (**New > Workflow**): [the CLI and API cannot create one](https://render.com/docs/workflows-tutorial#docker-specific-limitations), and neither can a Blueprint. Docker-based workflows take no build command and cannot run against the local task server. No creation path can pull a prebuilt registry image.
-
-For later explicit releases, use:
-
-```bash
-render workflows versions release <workflow-id> \
-  --commit <pushed-commit-sha> \
-  --wait
-```
-
-Do not report deployment success from command acceptance alone. Wait for the release, verify registration, and run a safe invocation through to its expected result. For tasks:
-
-```bash
-render workflows versions list <workflow-id> -o text
-render workflows tasks list <ready-workflow-version-id> -o text
-render workflows start <workflow-slug>/<task-name> --input='[]' -o json
-render workflows tasks runs show <task-run-id> -o json
-```
-
-Poll `tasks runs show` for a bounded period if the run is still queued or running. Stop and report the release or task error instead of retrying an external mutation indefinitely.
-
-If deployment fails, read [references/troubleshooting.md](references/troubleshooting.md). Use the `render-debug` skill for broader Render deployment diagnosis when it is available.
+If deployment fails, read [references/troubleshooting.md](references/troubleshooting.md). Use the `render-debug` skill for broader deployment diagnosis.
 
 ## Limits, Compute Plans, and Pricing
 
-Do not hard-code compute-plan IDs, resource specifications, quotas, retention periods, or prices in this skill or its references.
-
-Before setting a task's `plan`, estimating cost, or advising on capacity, consult [references/compute-plans.md](references/compute-plans.md) and [Limits and Pricing for Render Workflows](https://render.com/docs/workflows-limits). Keep only API-shape constraints needed to write correct code in the skill.
+Do not hard-code compute-plan IDs, resource specs, quotas, retention periods, or prices. Before setting a task's `plan`, estimating cost, or advising on capacity, consult [references/compute-plans.md](references/compute-plans.md) and [Limits and Pricing for Render Workflows](https://render.com/docs/workflows-limits).
 
 ## References
 
-- [references/onboarding-quickstart.md](references/onboarding-quickstart.md): guided first-prompt onboarding from zero-key local test to Render deploy and next-workflow expansion
+- [references/onboarding-quickstart.md](references/onboarding-quickstart.md): first-prompt onboarding from local test to deploy and next workflows
 - [references/render-access.md](references/render-access.md): shared authentication, secrets, workspace selection, and CLI usage
 - [references/blueprints.md](references/blueprints.md): shared Blueprint specification, validation, and sync guidance
 - [references/flows.md](references/flows.md): flow APIs, examples, execution rules, clients, and CLI inspection
 - [references/durability.md](references/durability.md): replay diagnosis and recovery verification
-
 - [references/quick-reference.md](references/quick-reference.md): task APIs, clients, and legacy context upgrades
 - [references/compute-plans.md](references/compute-plans.md): current compute-plan guidance for task `plan` values
 - [references/deployments.md](references/deployments.md): deploy lifecycle and Workflow task registration
@@ -356,6 +184,8 @@ Before setting a task's `plan`, estimating cost, or advising on capacity, consul
 - [references/local-development.md](references/local-development.md): local server, CLI runs, environment configuration, and limitations
 - [references/troubleshooting.md](references/troubleshooting.md): common setup, registration, execution, and client failures
 - [references/manual-scaffolding.md](references/manual-scaffolding.md): direct SDK project setup without `workflows init`
+- [references/deploying-workflows.md](references/deploying-workflows.md): Blueprint and CLI creation, releases, and post-release verification
+- [references/sources.md](references/sources.md): current docs, SDK examples to fetch, and upgrade rules
 
 ## Related Skills
 

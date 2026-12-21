@@ -1,6 +1,12 @@
 ---
 name: render-monitor
-description: Monitor Render services in real-time. Check health, performance metrics, logs, and resource usage. Use when users want to check service status, view metrics, monitor performance, or verify deployments are healthy.
+description: >-
+  Monitor Render services in real-time. Check health, performance metrics,
+  logs, and resource usage. Use when users want to check service status, view
+  metrics, monitor performance, or verify deployments are healthy. Don't use
+  for diagnosing a failed deploy or crash (use render-debug), changing
+  instance counts or plans (use render-scaling), or monitoring non-Render
+  infrastructure.
 license: MIT
 compatibility: Requires Render MCP tools or CLI
 metadata:

@@ -8,6 +8,9 @@ description: >-
   or internal vs external access.
   Trigger terms: Key Value, Redis, Valkey, cache, session store, REDIS_URL,
   maxmemory, ipAllowList, allkeys-lru, noeviction.
+  Don't use for Postgres or relational data (use render-postgres), the worker
+  that consumes a queue (use render-background-workers), or self-hosted Redis
+  outside Render.
 license: MIT
 compatibility: Render Key Value instances (free and paid plans)
 metadata:

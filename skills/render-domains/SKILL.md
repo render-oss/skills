@@ -8,6 +8,9 @@ description: >-
   subdomain, or add a wildcard domain.
   Trigger terms: custom domain, DNS, CNAME, TLS, SSL, HTTPS, certificate,
   apex domain, wildcard domain, onrender.com, domain verification.
+  Don't use for private service-to-service hostnames (use render-networking),
+  buying or registering a domain, or web service settings beyond domains and
+  TLS (use render-web-services).
 license: MIT
 compatibility: Render web services and static sites
 metadata:

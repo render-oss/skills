@@ -7,6 +7,9 @@ description: >-
   Dockerfile, container images, multi-stage builds, container registry,
   GHCR, ECR, BuildKit, dockerContext, runtime docker or image, or
   optimizing Docker builds on Render.
+  Don't use for native-runtime builds without a Dockerfile (use render-deploy
+  or render-web-services), Kubernetes, or local Docker problems unrelated to
+  Render.
 license: MIT
 compatibility: >-
   Any Render compute service (web, private, worker, cron) with runtime: docker

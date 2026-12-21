@@ -1,6 +1,6 @@
 ---
 name: render-migrate-from-heroku
-description: "Migrate from Heroku to Render by reading local project files and generating equivalent Render services. Triggers: any mention of migrating from Heroku, moving off Heroku, Heroku to Render migration, or switching from Heroku. Reads Procfile, dependency files, and app config from the local repo. Optionally uses Heroku MCP to enrich with live config vars, add-on details, and dyno sizes. Uses Render MCP or Blueprint YAML to create services."
+description: "Migrate from Heroku to Render by reading local project files and generating equivalent Render services. Triggers: any mention of migrating from Heroku, moving off Heroku, Heroku to Render migration, or switching from Heroku. Reads Procfile, dependency files, and app config from the local repo. Optionally uses Heroku MCP to enrich with live config vars, add-on details, and dyno sizes. Uses Render MCP or Blueprint YAML to create services. Don't use for migrating from other providers such as Railway or Vercel, or for deploying an app that isn't on Heroku (use render-deploy)."
 license: MIT
 compatibility: Render MCP server recommended for direct creation and automated verification; not required for the Blueprint path. Heroku MCP server is optional (enhances config var and add-on discovery).
 metadata:
@@ -175,8 +175,8 @@ render --version
 
 If not installed, offer to install it when deployment-ready local validation is in scope:
 
-- macOS: `brew install render`
-- Linux/macOS: `curl -fsSL https://raw.githubusercontent.com/render-oss/cli/main/bin/install.sh | sh`
+- macOS or Linux: `brew install render`
+- Other platforms: follow the [Render CLI install guide](https://render.com/docs/cli#1-install-or-upgrade)
 
 Once the CLI is available, run the validation command and show the output to the user:
 

@@ -8,6 +8,9 @@ description: >-
   workers and cron jobs for background work.
   Trigger terms: background worker, async jobs, queue consumer, Celery,
   Sidekiq, BullMQ, Asynq, Oban, job processing, SIGTERM, graceful shutdown.
+  Don't use for scheduled jobs (use render-cron-jobs), durable multi-step
+  pipelines or on-demand tasks (use render-workflows), or internal HTTP
+  services (use render-private-services).
 license: MIT
 compatibility: Render background worker services
 metadata:

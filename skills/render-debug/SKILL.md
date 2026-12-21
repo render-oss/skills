@@ -1,6 +1,12 @@
 ---
 name: render-debug
-description: Debug failed Render deployments by analyzing logs, metrics, and database state. Identifies errors (missing env vars, port binding, OOM, etc.) and suggests fixes. Use when deployments fail, services won't start, or users mention errors, logs, or debugging.
+description: >-
+  Debug failed Render deployments by analyzing logs, metrics, and database
+  state. Identifies errors (missing env vars, port binding, OOM, etc.) and
+  suggests fixes. Use when deployments fail, services won't start, or users
+  mention errors, logs, or debugging. Don't use for routine health or metrics
+  checks on a working service (use render-monitor), first-time deploys (use
+  render-deploy), or application bugs unrelated to Render hosting.
 license: MIT
 compatibility: Requires Render MCP tools or CLI
 metadata:

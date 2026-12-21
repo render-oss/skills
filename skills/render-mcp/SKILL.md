@@ -8,6 +8,9 @@ description: >-
   but it's not connected yet.
   Trigger terms: MCP, Render MCP, list_services, MCP setup, MCP server,
   OAuth, API key, Bearer token, mcp.render.com, workspace selection.
+  Don't use for Render CLI install or auth (use render-cli), other vendors'
+  MCP servers, or Render actions when MCP is already connected and a
+  task-specific Render skill applies.
 license: MIT
 compatibility: Render MCP server (hosted at mcp.render.com)
 metadata:

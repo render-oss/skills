@@ -8,6 +8,9 @@ description: >-
   Trigger terms: render CLI, render login, render deploys, render logs,
   render ssh, render psql, render blueprints validate, render ea blueprints, render skills,
   RENDER_API_KEY, non-interactive, CI/CD deploy.
+  Don't use for Render MCP server setup (use render-mcp), diagnosing a failed
+  deploy (use render-debug), or other providers' CLIs such as the Heroku or
+  Vercel CLI.
 license: MIT
 compatibility: Render CLI v2.7.0+ for validation; v2.35.0+ for public-alpha Blueprint operations. Inspect installed help for current capabilities.
 metadata:

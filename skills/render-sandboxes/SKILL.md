@@ -1,6 +1,14 @@
 ---
 name: render-sandboxes
-description: Run untrusted code in Render Sandboxes using the SDK or CLI. Use for user-submitted or agent-generated code, isolated builds and tests, custom OCI images, file transfer, shared filesystems (public alpha), snapshots and reusable environments, egress policies, brokered credentials, exposed public ports, and sandbox lifecycle or execution failures.
+description: >-
+  Run untrusted code in Render Sandboxes using the SDK or CLI. Use for
+  user-submitted or agent-generated code, isolated builds and tests, custom
+  OCI images, file transfer, shared filesystems (public alpha), snapshots and
+  reusable environments, egress policies, brokered credentials, exposed public
+  ports, and sandbox lifecycle or execution failures. Don't use for trusted
+  application code or durable pipelines (use render-workflows), long-running
+  services (use render-web-services), or Docker or VM sandboxes outside
+  Render.
 license: MIT
 compatibility: >-
   Requires Python SDK 1.13.0 (>=1.10.0 on Python 3.11+), TypeScript SDK 1.14.0
